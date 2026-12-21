@@ -1,4 +1,4 @@
-name: Build NetPulse Pure Native APK v1.1.0 (Full Features)
+name: Build NetPulse Pure Native APK v1.3.0 (Theme + 8 Languages + Live Ping)
 
 on:
   push:
@@ -25,7 +25,7 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Generate Pure Native Kotlin Android Project (Full WebView Features + OkHttp HTTP/2)
+      - name: Generate Pure Native Kotlin Android Project (v1.3.0 Complete)
         run: |
           mkdir -p app/src/main/java/com/netpulse/speedmeter
           mkdir -p app/src/main/res/values
@@ -79,8 +79,8 @@ jobs:
                   applicationId = "com.netpulse.speedmeter"
                   minSdk = 24
                   targetSdk = 35
-                  versionCode = 2
-                  versionName = "1.1.0"
+                  versionCode = 4
+                  versionName = "1.3.0"
               }
 
               signingConfigs {
@@ -242,6 +242,7 @@ jobs:
               private var statusText = "READY"
               private var accentColor = Color.parseColor("#22D3EE")
               private var useMBps = false
+              private var darkTheme = true
 
               private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                   style = Paint.Style.STROKE
@@ -290,6 +291,16 @@ jobs:
 
               fun setUnitMBps(mbpsMode: Boolean) {
                   useMBps = mbpsMode
+                  invalidate()
+              }
+
+              fun setDarkTheme(isDark: Boolean) {
+                  darkTheme = isDark
+                  trackPaint.color = Color.parseColor(if (isDark) "#1E293B" else "#CBD5E1")
+                  valuePaint.color = Color.parseColor(if (isDark) "#FFFFFF" else "#0F172A")
+                  unitPaint.color = Color.parseColor(if (isDark) "#94A3B8" else "#475569")
+                  tickPaint.color = Color.parseColor(if (isDark) "#64748B" else "#64748B")
+                  needlePaint.color = Color.parseColor(if (isDark) "#FFFFFF" else "#0F172A")
                   invalidate()
               }
 
@@ -446,6 +457,12 @@ jobs:
                   style = Paint.Style.FILL
               }
 
+              fun setDarkTheme(isDark: Boolean) {
+                  gridPaint.color = Color.parseColor(if (isDark) "#1E293B" else "#E2E8F0")
+                  labelPaint.color = Color.parseColor(if (isDark) "#64748B" else "#475569")
+                  invalidate()
+              }
+
               fun reset() {
                   dlPoints.clear()
                   ulPoints.clear()
@@ -541,6 +558,536 @@ jobs:
               }
           }
           EOF_CHART
+
+          cat << 'EOF_PING_CHART' > app/src/main/java/com/netpulse/speedmeter/PingChartView.kt
+          package com.netpulse.speedmeter
+
+          import android.content.Context
+          import android.graphics.*
+          import android.util.AttributeSet
+          import android.view.View
+          import kotlin.math.max
+
+          class PingChartView @JvmOverloads constructor(
+              context: Context,
+              attrs: AttributeSet? = null
+          ) : View(context, attrs) {
+
+              private val points = mutableListOf<Int>()
+              private var darkTheme = true
+
+              private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                  color = Color.parseColor("#1E293B")
+                  strokeWidth = 2f
+              }
+
+              private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                  color = Color.parseColor("#64748B")
+                  textSize = 26f
+              }
+
+              private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                  color = Color.parseColor("#38BDF8")
+                  style = Paint.Style.STROKE
+                  strokeWidth = 5f
+                  strokeCap = Paint.Cap.ROUND
+                  strokeJoin = Paint.Join.ROUND
+              }
+
+              private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                  style = Paint.Style.FILL
+              }
+
+              fun setDarkTheme(isDark: Boolean) {
+                  darkTheme = isDark
+                  gridPaint.color = Color.parseColor(if (isDark) "#1E293B" else "#E2E8F0")
+                  labelPaint.color = Color.parseColor(if (isDark) "#64748B" else "#475569")
+                  invalidate()
+              }
+
+              fun reset() {
+                  points.clear()
+                  invalidate()
+              }
+
+              fun addPing(ms: Int) {
+                  points.add(ms.coerceAtLeast(0))
+                  if (points.size > 40) points.removeAt(0)
+                  invalidate()
+              }
+
+              override fun onDraw(canvas: Canvas) {
+                  super.onDraw(canvas)
+                  val w = width.toFloat()
+                  val h = height.toFloat()
+                  val padL = 16f
+                  val padR = 16f
+                  val padT = 24f
+                  val padB = 20f
+                  val chartW = (w - padL - padR).coerceAtLeast(10f)
+                  val chartH = (h - padT - padB).coerceAtLeast(10f)
+
+                  for (i in 0..3) {
+                      val y = padT + chartH * (i / 3f)
+                      canvas.drawLine(padL, y, w - padR, y, gridPaint)
+                  }
+
+                  if (points.isEmpty()) {
+                      labelPaint.textAlign = Paint.Align.CENTER
+                      canvas.drawText("Tap START LIVE PING to monitor latency", w / 2f, h / 2f + 8f, labelPaint)
+                      return
+                  }
+
+                  val maxVal = max(100, ((points.maxOrNull() ?: 80) * 1.25f).toInt()).toFloat()
+                  labelPaint.textAlign = Paint.Align.RIGHT
+                  canvas.drawText("${maxVal.toInt()} ms", w - padR, padT + 18f, labelPaint)
+
+                  if (points.size >= 2) {
+                      val path = Path()
+                      for (i in points.indices) {
+                          val x = padL + chartW * (i.toFloat() / (points.size - 1))
+                          val y = padT + chartH - (points[i] / maxVal).coerceIn(0f, 1f) * chartH
+                          if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                      }
+                      canvas.drawPath(path, linePaint)
+                  }
+
+                  // Draw colored dots per latency quality
+                  for (i in points.indices) {
+                      val x = if (points.size == 1) padL + chartW / 2f else padL + chartW * (i.toFloat() / (points.size - 1))
+                      val y = padT + chartH - (points[i] / maxVal).coerceIn(0f, 1f) * chartH
+                      dotPaint.color = when {
+                          points[i] == 0 -> Color.parseColor("#EF4444")
+                          points[i] <= 50 -> Color.parseColor("#34D399")
+                          points[i] <= 100 -> Color.parseColor("#FBBF24")
+                          else -> Color.parseColor("#F87171")
+                      }
+                      canvas.drawCircle(x, y, 6f, dotPaint)
+                  }
+              }
+          }
+          EOF_PING_CHART
+
+          cat << 'EOF_PING_MON' > app/src/main/java/com/netpulse/speedmeter/LivePingMonitor.kt
+          package com.netpulse.speedmeter
+
+          import android.os.SystemClock
+          import okhttp3.ConnectionPool
+          import okhttp3.OkHttpClient
+          import okhttp3.Protocol
+          import okhttp3.Request
+          import java.util.concurrent.TimeUnit
+          import java.util.concurrent.atomic.AtomicBoolean
+          import kotlin.math.abs
+
+          data class PingTick(
+              val currentMs: Int,
+              val avgMs: Int,
+              val minMs: Int,
+              val maxMs: Int,
+              val jitterMs: Int,
+              val lossPct: Int,
+              val totalSent: Int,
+              val isLoss: Boolean
+          )
+
+          class LivePingMonitor {
+              private val active = AtomicBoolean(false)
+
+              private val client: OkHttpClient = OkHttpClient.Builder()
+                  .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
+                  .connectionPool(ConnectionPool(4, 60, TimeUnit.SECONDS))
+                  .connectTimeout(3, TimeUnit.SECONDS)
+                  .readTimeout(3, TimeUnit.SECONDS)
+                  .build()
+
+              fun isRunning(): Boolean = active.get()
+
+              fun stop() {
+                  active.set(false)
+              }
+
+              fun start(targetUrl: String, onTick: (PingTick) -> Unit) {
+                  if (!active.compareAndSet(false, true)) return
+                  Thread {
+                      val samples = mutableListOf<Int>()
+                      var sent = 0
+                      var lost = 0
+
+                      // Warmup probe so TLS handshake doesn't skew first reading
+                      try {
+                          val warmReq = Request.Builder().url(targetUrl).head().build()
+                          client.newCall(warmReq).execute().close()
+                      } catch (_: Exception) {}
+
+                      while (active.get()) {
+                          sent++
+                          val t0 = SystemClock.elapsedRealtime()
+                          var ms = -1
+                          try {
+                              val sep = if (targetUrl.contains("?")) "&" else "?"
+                              val req = Request.Builder()
+                                  .url("$targetUrl${sep}t=${System.nanoTime()}")
+                                  .header("Cache-Control", "no-store")
+                                  .header("Accept-Encoding", "identity")
+                                  .build()
+                              client.newCall(req).execute().use { resp ->
+                                  resp.body?.bytes()
+                              }
+                              ms = (SystemClock.elapsedRealtime() - t0).toInt().coerceAtLeast(1)
+                          } catch (_: Exception) {
+                              lost++
+                          }
+
+                          val isLoss = ms < 0
+                          if (!isLoss) samples.add(ms)
+
+                          val avg = if (samples.isNotEmpty()) samples.sum() / samples.size else 0
+                          val min = samples.minOrNull() ?: 0
+                          val max = samples.maxOrNull() ?: 0
+                          var jSum = 0
+                          for (i in 1 until samples.size) jSum += abs(samples[i] - samples[i - 1])
+                          val jitter = if (samples.size > 1) jSum / (samples.size - 1) else 0
+                          val lossPct = if (sent > 0) (lost * 100) / sent else 0
+
+                          if (active.get()) {
+                              onTick(PingTick(if (isLoss) 0 else ms, avg, min, max, jitter, lossPct, sent, isLoss))
+                          }
+
+                          try { Thread.sleep(900) } catch (_: Exception) { break }
+                      }
+                  }.start()
+              }
+          }
+          EOF_PING_MON
+
+          cat << 'EOF_STRINGS' > app/src/main/java/com/netpulse/speedmeter/AppStrings.kt
+          package com.netpulse.speedmeter
+
+          object AppStrings {
+              val LANGUAGES = listOf(
+                  "en" to "English",
+                  "hi" to "हिन्दी (Hindi)",
+                  "ta" to "தமிழ் (Tamil)",
+                  "te" to "తెలుగు (Telugu)",
+                  "kn" to "ಕನ್ನಡ (Kannada)",
+                  "ml" to "മലയാളം (Malayalam)",
+                  "bn" to "বাংলা (Bengali)",
+                  "mr" to "मराठी (Marathi)"
+              )
+
+              private val dict: Map<String, Map<String, String>> = mapOf(
+                  "en" to mapOf(
+                      "subtitle" to "5G, Wi-Fi, Bufferbloat & Live Ping",
+                      "tab_speed" to "⚡ Speed",
+                      "tab_ping" to "📡 Ping",
+                      "tab_usage" to "📊 Data",
+                      "start_test" to "START SPEED TEST",
+                      "stop_test" to "STOP TEST",
+                      "run_again" to "RUN AGAIN",
+                      "share" to "SHARE",
+                      "download" to "DOWNLOAD",
+                      "upload" to "UPLOAD",
+                      "ping" to "IDLE PING",
+                      "jitter" to "JITTER",
+                      "bloat" to "BUFFERBLOAT & STABILITY",
+                      "throughput" to "Real-Time Throughput",
+                      "readiness" to "Connection Analysis & Readiness",
+                      "history" to "Recent Speed Tests",
+                      "clear" to "Clear",
+                      "guide" to "How to Fix High Ping & Slow 5G/Wi-Fi",
+                      "enable_bar" to "ENABLE LIVE STATUS-BAR SPEED METER",
+                      "stop_bar" to "STOP LIVE STATUS-BAR SPEED METER",
+                      "ping_title" to "Live Gaming & Network Ping Monitor",
+                      "start_ping" to "START LIVE PING",
+                      "stop_ping" to "STOP LIVE PING",
+                      "current_ping" to "CURRENT",
+                      "avg_ping" to "AVERAGE",
+                      "minmax_ping" to "MIN / MAX",
+                      "loss_ping" to "PACKET LOSS",
+                      "today" to "TODAY",
+                      "days7" to "7 DAYS",
+                      "days30" to "30 DAYS",
+                      "daily_table" to "Daily Data Usage (Last 30 Days)",
+                      "col_date" to "Date",
+                      "col_mobile" to "Mobile",
+                      "col_wifi" to "Wi-Fi",
+                      "col_total" to "Total",
+                      "grant_usage" to "GRANT USAGE ACCESS FOR 30-DAY DATA"
+                  ),
+                  "hi" to mapOf(
+                      "subtitle" to "5G, Wi-Fi, बफरब्लोट और लाइव पिंग",
+                      "tab_speed" to "⚡ स्पीड",
+                      "tab_ping" to "📡 पिंग",
+                      "tab_usage" to "📊 डेटा",
+                      "start_test" to "स्पीड टेस्ट शुरू करें",
+                      "stop_test" to "टेस्ट रोकें",
+                      "run_again" to "फिर से टेस्ट करें",
+                      "share" to "शेयर",
+                      "download" to "डाउनलोड",
+                      "upload" to "अपलोड",
+                      "ping" to "पिंग",
+                      "jitter" to "जिटर",
+                      "bloat" to "बफरब्लोट और स्टेबिलिटी",
+                      "throughput" to "रियल-टाइम स्पीड ग्राफ",
+                      "readiness" to "गेमिंग और स्ट्रीमिंग रिपोर्ट",
+                      "history" to "पिछले स्पीड टेस्ट",
+                      "clear" to "साफ़ करें",
+                      "guide" to "हाई पिंग और स्लो नेट कैसे ठीक करें",
+                      "enable_bar" to "लाइव स्टेटस-बार स्पीड मीटर चालू करें",
+                      "stop_bar" to "लाइव स्टेटस-बार स्पीड मीटर बंद करें",
+                      "ping_title" to "लाइव गेमिंग और नेटवर्क पिंग मॉनिटर",
+                      "start_ping" to "लाइव पिंग शुरू करें",
+                      "stop_ping" to "लाइव पिंग रोकें",
+                      "current_ping" to "अभी का पिंग",
+                      "avg_ping" to "औसत पिंग",
+                      "minmax_ping" to "न्यूनतम / अधिकतम",
+                      "loss_ping" to "पैकेट लॉस",
+                      "today" to "आज",
+                      "days7" to "7 दिन",
+                      "days30" to "30 दिन",
+                      "daily_table" to "दैनिक डेटा उपयोग (पिछले 30 दिन)",
+                      "col_date" to "तारीख",
+                      "col_mobile" to "मोबाइल",
+                      "col_wifi" to "वाई-फाई",
+                      "col_total" to "कुल",
+                      "grant_usage" to "30-दिन डेटा के लिए अनुमति दें"
+                  ),
+                  "ta" to mapOf(
+                      "subtitle" to "5G, Wi-Fi, பிங் மற்றும் டேட்டா மீட்டர்",
+                      "tab_speed" to "⚡ வேகம்",
+                      "tab_ping" to "📡 பிங்",
+                      "tab_usage" to "📊 டேட்டா",
+                      "start_test" to "வேக சோதனை தொடங்கு",
+                      "stop_test" to "நிறுத்து",
+                      "run_again" to "மீண்டும் சோதனை",
+                      "share" to "பகிர்",
+                      "download" to "பதிவிறக்கம்",
+                      "upload" to "பதிவேற்றம்",
+                      "ping" to "பிங்",
+                      "jitter" to "ஜிட்டர்",
+                      "bloat" to "பஃபர்ப்ளோட் & நிலைத்தன்மை",
+                      "throughput" to "நேரடி வேக வரைபடம்",
+                      "readiness" to "இணைப்பு பகுப்பாய்வு",
+                      "history" to "சமீபத்திய சோதனைகள்",
+                      "clear" to "அழி",
+                      "guide" to "அதிக பிங் சரி செய்யும் வழிகள்",
+                      "enable_bar" to "நேரடி வேக மீட்டர் இயக்கு",
+                      "stop_bar" to "நேரடி வேக மீட்டர் நிறுத்து",
+                      "ping_title" to "நேரடி கேமிங் பிங் கண்காணிப்பு",
+                      "start_ping" to "லைவ் பிங் தொடங்கு",
+                      "stop_ping" to "லைவ் பிங் நிறுத்து",
+                      "current_ping" to "தற்போதைய",
+                      "avg_ping" to "சராசரி",
+                      "minmax_ping" to "குறை / அதிக",
+                      "loss_ping" to "பாக்கெட் இழப்பு",
+                      "today" to "இன்று",
+                      "days7" to "7 நாட்கள்",
+                      "days30" to "30 நாட்கள்",
+                      "daily_table" to "தினசரி டேட்டா பயன்பாடு (30 நாட்கள்)",
+                      "col_date" to "தேதி",
+                      "col_mobile" to "மொபைல்",
+                      "col_wifi" to "வை-பை",
+                      "col_total" to "மொத்தம்",
+                      "grant_usage" to "30-நாள் டேட்டா அனுமதி வழங்கவும்"
+                  ),
+                  "te" to mapOf(
+                      "subtitle" to "5G, Wi-Fi, పింగ్ & డేటా మీటర్",
+                      "tab_speed" to "⚡ స్పీడ్",
+                      "tab_ping" to "📡 పింగ్",
+                      "tab_usage" to "📊 డేటా",
+                      "start_test" to "స్పీడ్ టెస్ట్ ప్రారంభించండి",
+                      "stop_test" to "ఆపండి",
+                      "run_again" to "మళ్ళీ పరీక్షించండి",
+                      "share" to "షేర్",
+                      "download" to "డౌన్‌లోడ్",
+                      "upload" to "అప్‌లోడ్",
+                      "ping" to "పింగ్",
+                      "jitter" to "జిట్టర్",
+                      "bloat" to "బఫర్‌బ్లోట్ & స్థిరత్వం",
+                      "throughput" to "లైవ్ స్పీడ్ గ్రాఫ్",
+                      "readiness" to "కనెక్షన్ విశ్లేషణ",
+                      "history" to "ఇటీవలి పరీక్షలు",
+                      "clear" to "క్లియర్",
+                      "guide" to "హై పింగ్ తగ్గించే చిట్కాలు",
+                      "enable_bar" to "లైవ్ స్టేటస్-బార్ స్పీడ్ మీటర్ ఆన్",
+                      "stop_bar" to "లైవ్ స్టేటస్-బార్ స్పీడ్ మీటర్ ఆఫ్",
+                      "ping_title" to "లైవ్ గేమింగ్ పింగ్ మానిటర్",
+                      "start_ping" to "లైవ్ పింగ్ ప్రారంభించండి",
+                      "stop_ping" to "లైవ్ పింగ్ ఆపండి",
+                      "current_ping" to "ప్రస్తుతం",
+                      "avg_ping" to "సగటు",
+                      "minmax_ping" to "కనిష్టం / గరిష్టం",
+                      "loss_ping" to "ప్యాకెట్ లాస్",
+                      "today" to "ఈరోజు",
+                      "days7" to "7 రోజులు",
+                      "days30" to "30 రోజులు",
+                      "daily_table" to "రోజువారీ డేటా వినియోగం (30 రోజులు)",
+                      "col_date" to "తేదీ",
+                      "col_mobile" to "మొబైల్",
+                      "col_wifi" to "వై-ఫై",
+                      "col_total" to "మొత్తం",
+                      "grant_usage" to "30-రోజుల డేటా అనుమతి ఇవ్వండి"
+                  ),
+                  "kn" to mapOf(
+                      "subtitle" to "5G, Wi-Fi, ಪಿಂಗ್ & ಡೇಟಾ ಮೀಟರ್",
+                      "tab_speed" to "⚡ ವೇಗ",
+                      "tab_ping" to "📡 ಪಿಂಗ್",
+                      "tab_usage" to "📊 ಡೇಟಾ",
+                      "start_test" to "ಸ್ಪೀಡ್ ಟೆಸ್ಟ್ ಪ್ರಾರಂಭಿಸಿ",
+                      "stop_test" to "ನಿಲ್ಲಿಸಿ",
+                      "run_again" to "ಮತ್ತೆ ಪರೀಕ್ಷಿಸಿ",
+                      "share" to "ಹಂಚಿಕೊಳ್ಳಿ",
+                      "download" to "ಡೌನ್‌ಲೋಡ್",
+                      "upload" to "ಅಪ್‌ಲೋಡ್",
+                      "ping" to "ಪಿಂಗ್",
+                      "jitter" to "ಜಿಟ್ಟರ್",
+                      "bloat" to "ಬಫರ್‌ಬ್ಲೋಟ್ & ಸ್ಥಿರತೆ",
+                      "throughput" to "ಲೈವ್ ವೇಗ ಗ್ರಾಫ್",
+                      "readiness" to "ಸಂಪರ್ಕ ವಿಶ್ಲೇಷಣೆ",
+                      "history" to "ಇತ್ತೀಚಿನ ಪರೀಕ್ಷೆಗಳು",
+                      "clear" to "ಅಳಿಸಿ",
+                      "guide" to "ಹೈ ಪಿಂಗ್ ಸರಿಪಡಿಸುವ ಸಲಹೆಗಳು",
+                      "enable_bar" to "ಲೈವ್ ಸ್ಪೀಡ್ ಮೀಟರ್ ಆನ್ ಮಾಡಿ",
+                      "stop_bar" to "ಲೈವ್ ಸ್ಪೀಡ್ ಮೀಟರ್ ಆಫ್ ಮಾಡಿ",
+                      "ping_title" to "ಲೈವ್ ಗೇಮಿಂಗ್ ಪಿಂಗ್ ಮಾನಿಟರ್",
+                      "start_ping" to "ಲೈವ್ ಪಿಂಗ್ ಪ್ರಾರಂಭಿಸಿ",
+                      "stop_ping" to "ಲೈವ್ ಪಿಂಗ್ ನಿಲ್ಲಿಸಿ",
+                      "current_ping" to "ಪ್ರಸ್ತುತ",
+                      "avg_ping" to "ಸರಾಸರಿ",
+                      "minmax_ping" to "ಕನಿಷ್ಠ / ಗರಿಷ್ಠ",
+                      "loss_ping" to "ಪ್ಯಾಕೆಟ್ ನಷ್ಟ",
+                      "today" to "ಇಂದು",
+                      "days7" to "7 ದಿನ",
+                      "days30" to "30 ದಿನ",
+                      "daily_table" to "ದೈನಂದಿನ ಡೇಟಾ ಬಳಕೆ (30 ದಿನಗಳು)",
+                      "col_date" to "ದಿನಾಂಕ",
+                      "col_mobile" to "ಮೊಬೈಲ್",
+                      "col_wifi" to "ವೈ-ಫೈ",
+                      "col_total" to "ಒಟ್ಟು",
+                      "grant_usage" to "30-ದಿನ ಡೇಟಾ ಅನುಮತಿ ನೀಡಿ"
+                  ),
+                  "ml" to mapOf(
+                      "subtitle" to "5G, Wi-Fi, പിംഗ് & ഡാറ്റ മീറ്റർ",
+                      "tab_speed" to "⚡ വേഗത",
+                      "tab_ping" to "📡 പിംഗ്",
+                      "tab_usage" to "📊 ഡാറ്റ",
+                      "start_test" to "സ്പീഡ് ടെസ്റ്റ് തുടങ്ങുക",
+                      "stop_test" to "നിർത്തുക",
+                      "run_again" to "വീണ്ടും പരിശോധിക്കുക",
+                      "share" to "പങ്കിടുക",
+                      "download" to "ഡൗൺലോഡ്",
+                      "upload" to "അപ്‌ലോഡ്",
+                      "ping" to "പിംഗ്",
+                      "jitter" to "ജിറ്റർ",
+                      "bloat" to "ബഫർബ്ലോട്ട് & സ്ഥിരത",
+                      "throughput" to "ലൈവ് സ്പീഡ് ഗ്രാഫ്",
+                      "readiness" to "കണക്ഷൻ വിശകലനം",
+                      "history" to "സമീപകാല ടെസ്റ്റുകൾ",
+                      "clear" to "മായ്ക്കുക",
+                      "guide" to "ഹൈ പിംഗ് കുറയ്ക്കാനുള്ള വഴികൾ",
+                      "enable_bar" to "ലൈവ് സ്പീഡ് മീറ്റർ ഓൺ ചെയ്യുക",
+                      "stop_bar" to "ലൈവ് സ്പീഡ് മീറ്റർ ഓഫ് ചെയ്യുക",
+                      "ping_title" to "ലൈവ് ഗെയിമിംഗ് പിംഗ് മോണിറ്റർ",
+                      "start_ping" to "ലൈവ് പിംഗ് തുടങ്ങുക",
+                      "stop_ping" to "ലൈവ് പിംഗ് നിർത്തുക",
+                      "current_ping" to "നിലവിൽ",
+                      "avg_ping" to "ശരാശരി",
+                      "minmax_ping" to "കുറഞ്ഞ / കൂടിയ",
+                      "loss_ping" to "പാക്കറ്റ് ലോസ്",
+                      "today" to "ഇന്ന്",
+                      "days7" to "7 ദിവസം",
+                      "days30" to "30 ദിവസം",
+                      "daily_table" to "പ്രതിദിന ഡാറ്റ ഉപയോഗം (30 ദിവസം)",
+                      "col_date" to "തീയതി",
+                      "col_mobile" to "മൊബൈൽ",
+                      "col_wifi" to "വൈ-ഫൈ",
+                      "col_total" to "ആകെ",
+                      "grant_usage" to "30-ദിവസ ഡാറ്റ അനുമതി നൽകുക"
+                  ),
+                  "bn" to mapOf(
+                      "subtitle" to "5G, Wi-Fi, বাফারব্লোট ও লাইভ পিং",
+                      "tab_speed" to "⚡ স্পিড",
+                      "tab_ping" to "📡 পিং",
+                      "tab_usage" to "📊 ডেটা",
+                      "start_test" to "স্পিড টেস্ট শুরু করুন",
+                      "stop_test" to "থামান",
+                      "run_again" to "আবার টেস্ট করুন",
+                      "share" to "শেয়ার",
+                      "download" to "ডাউনলোড",
+                      "upload" to "আপলোড",
+                      "ping" to "পিং",
+                      "jitter" to "জিটার",
+                      "bloat" to "বাফারব্লোট ও স্থায়িত্ব",
+                      "throughput" to "লাইভ স্পিড গ্রাফ",
+                      "readiness" to "গেমিং ও স্ট্রিমিং রিপোর্ট",
+                      "history" to "সাম্প্রতিক টেস্ট",
+                      "clear" to "মুছুন",
+                      "guide" to "হাই পিং কমানোর উপায়",
+                      "enable_bar" to "লাইভ স্পিড মিটার চালু করুন",
+                      "stop_bar" to "লাইভ স্পিড মিটার বন্ধ করুন",
+                      "ping_title" to "লাইভ গেমিং পিং মনিটর",
+                      "start_ping" to "লাইভ পিং শুরু করুন",
+                      "stop_ping" to "লাইভ পিং থামান",
+                      "current_ping" to "বর্তমান",
+                      "avg_ping" to "গড়",
+                      "minmax_ping" to "সর্বনিম্ন / সর্বোচ্চ",
+                      "loss_ping" to "প্যাকেট লস",
+                      "today" to "আজ",
+                      "days7" to "৭ দিন",
+                      "days30" to "৩০ দিন",
+                      "daily_table" to "দৈনিক ডেটা ব্যবহার (গত ৩০ দিন)",
+                      "col_date" to "তারিখ",
+                      "col_mobile" to "মোবাইল",
+                      "col_wifi" to "ওয়াই-ফাই",
+                      "col_total" to "মোট",
+                      "grant_usage" to "৩০-দিনের ডেটা অ্যাক্সেস দিন"
+                  ),
+                  "mr" to mapOf(
+                      "subtitle" to "5G, Wi-Fi, बफरब्लोट आणि लाइव्ह पिंग",
+                      "tab_speed" to "⚡ स्पीड",
+                      "tab_ping" to "📡 पिंग",
+                      "tab_usage" to "📊 डेटा",
+                      "start_test" to "स्पीड टेस्ट सुरू करा",
+                      "stop_test" to "थांबवा",
+                      "run_again" to "पुन्हा टेस्ट करा",
+                      "share" to "शेअर",
+                      "download" to "डाउनलोड",
+                      "upload" to "अपलोड",
+                      "ping" to "पिंग",
+                      "jitter" to "जिटर",
+                      "bloat" to "बफरब्लोट आणि स्थिरता",
+                      "throughput" to "लाइव्ह स्पीड ग्राफ",
+                      "readiness" to "गेमिंग आणि स्ट्रीमिंग रिपोर्ट",
+                      "history" to "मागील स्पीड टेस्ट",
+                      "clear" to "साफ करा",
+                      "guide" to "हाय पिंग कमी करण्याचे उपाय",
+                      "enable_bar" to "लाइव्ह स्पीड मीटर सुरू करा",
+                      "stop_bar" to "लाइव्ह स्पीड मीटर बंद करा",
+                      "ping_title" to "लाइव्ह गेमिंग पिंग मॉनिटर",
+                      "start_ping" to "लाइव्ह पिंग सुरू करा",
+                      "stop_ping" to "लाइव्ह पिंग थांबवा",
+                      "current_ping" to "सध्याचा",
+                      "avg_ping" to "सरासरी",
+                      "minmax_ping" to "किमान / कमाल",
+                      "loss_ping" to "पॅकेट लॉस",
+                      "today" to "आज",
+                      "days7" to "७ दिवस",
+                      "days30" to "३० दिवस",
+                      "daily_table" to "दैनिक डेटा वापर (मागील ३० दिवस)",
+                      "col_date" to "तारीख",
+                      "col_mobile" to "मोबाईल",
+                      "col_wifi" to "वाय-फाय",
+                      "col_total" to "एकूण",
+                      "grant_usage" to "३०-दिवसांच्या डेटासाठी परवानगी द्या"
+                  )
+              )
+
+              fun t(lang: String, key: String): String {
+                  return dict[lang]?.get(key) ?: dict["en"]?.get(key) ?: key
+              }
+          }
+          EOF_STRINGS
 
           cat << 'EOF_ENGINE' > app/src/main/java/com/netpulse/speedmeter/SpeedTestEngine.kt
           package com.netpulse.speedmeter
@@ -974,14 +1521,28 @@ jobs:
           import android.net.ConnectivityManager
           import android.os.Build
           import android.os.Process
+          import java.text.SimpleDateFormat
           import java.util.Calendar
+          import java.util.Date
+          import java.util.Locale
+
+          data class DailyUsageRow(
+              val dateLabel: String,
+              val mobileBytes: Long,
+              val wifiBytes: Long
+          ) {
+              val totalBytes: Long get() = mobileBytes + wifiBytes
+          }
 
           data class UsageSummary(
               val hasPermission: Boolean,
               val todayMobileBytes: Long,
               val todayWifiBytes: Long,
+              val weekMobileBytes: Long,
+              val weekWifiBytes: Long,
               val monthMobileBytes: Long,
-              val monthWifiBytes: Long
+              val monthWifiBytes: Long,
+              val dailyRows: List<DailyUsageRow>
           )
 
           object DataUsageManager {
@@ -999,35 +1560,62 @@ jobs:
 
               fun getUsageSummary(context: Context): UsageSummary {
                   if (!hasUsagePermission(context)) {
-                      return UsageSummary(false, 0L, 0L, 0L, 0L)
+                      return UsageSummary(false, 0L, 0L, 0L, 0L, 0L, 0L, emptyList())
                   }
                   return try {
                       val nsm = context.getSystemService(Context.NETWORK_STATS_SERVICE) as NetworkStatsManager
                       val now = System.currentTimeMillis()
-                      val calToday = Calendar.getInstance().apply {
+                      val cal = Calendar.getInstance().apply {
                           set(Calendar.HOUR_OF_DAY, 0)
                           set(Calendar.MINUTE, 0)
                           set(Calendar.SECOND, 0)
                           set(Calendar.MILLISECOND, 0)
                       }
-                      val startOfToday = calToday.timeInMillis
-                      val startOf30Days = now - (30L * 24L * 60L * 60L * 1000L)
+                      val startOfToday = cal.timeInMillis
+                      val dayMs = 24L * 60L * 60L * 1000L
+                      val fmt = SimpleDateFormat("dd MMM", Locale.getDefault())
 
-                      val todayMobile = queryTotal(nsm, ConnectivityManager.TYPE_MOBILE, startOfToday, now)
-                      val todayWifi = queryTotal(nsm, ConnectivityManager.TYPE_WIFI, startOfToday, now)
-                      val monthMobile = queryTotal(nsm, ConnectivityManager.TYPE_MOBILE, startOf30Days, now)
-                      val monthWifi = queryTotal(nsm, ConnectivityManager.TYPE_WIFI, startOf30Days, now)
+                      val rows = mutableListOf<DailyUsageRow>()
+                      var todayMob = 0L
+                      var todayWifi = 0L
+                      var weekMob = 0L
+                      var weekWifi = 0L
+                      var monthMob = 0L
+                      var monthWifi = 0L
 
-                      UsageSummary(true, todayMobile, todayWifi, monthMobile, monthWifi)
+                      for (dayOffset in 0 until 30) {
+                          val start = startOfToday - (dayOffset * dayMs)
+                          val end = if (dayOffset == 0) now else (start + dayMs)
+                          val mob = queryTotal(nsm, ConnectivityManager.TYPE_MOBILE, start, end)
+                          val wifi = queryTotal(nsm, ConnectivityManager.TYPE_WIFI, start, end)
+                          val label = when (dayOffset) {
+                              0 -> "Today"
+                              1 -> "Yesterday"
+                              else -> fmt.format(Date(start))
+                          }
+                          rows.add(DailyUsageRow(label, mob, wifi))
+                          if (dayOffset == 0) {
+                              todayMob = mob
+                              todayWifi = wifi
+                          }
+                          if (dayOffset < 7) {
+                              weekMob += mob
+                              weekWifi += wifi
+                          }
+                          monthMob += mob
+                          monthWifi += wifi
+                      }
+
+                      UsageSummary(true, todayMob, todayWifi, weekMob, weekWifi, monthMob, monthWifi, rows)
                   } catch (_: Exception) {
-                      UsageSummary(true, 0L, 0L, 0L, 0L)
+                      UsageSummary(true, 0L, 0L, 0L, 0L, 0L, 0L, emptyList())
                   }
               }
 
               private fun queryTotal(nsm: NetworkStatsManager, type: Int, start: Long, end: Long): Long {
                   return try {
                       val bucket = nsm.querySummaryForDevice(type, null, start, end)
-                      bucket.rxBytes + bucket.txBytes
+                      (bucket.rxBytes + bucket.txBytes).coerceAtLeast(0L)
                   } catch (_: Exception) {
                       0L
                   }
@@ -1215,6 +1803,7 @@ jobs:
           package com.netpulse.speedmeter
 
           import android.Manifest
+          import android.app.AlertDialog
           import android.content.Context
           import android.content.Intent
           import android.content.pm.PackageManager
@@ -1241,15 +1830,30 @@ jobs:
           class MainActivity : AppCompatActivity() {
 
               private val engine = SpeedTestEngine()
+              private val pingMonitor = LivePingMonitor()
+
               private lateinit var speedometer: SpeedometerView
               private lateinit var chartView: ThroughputChartView
+              private lateinit var pingChartView: PingChartView
+
               private lateinit var btnStart: Button
               private lateinit var btnShare: Button
               private lateinit var btnUnit: Button
-              private lateinit var btnMonitor: Button
+              private lateinit var btnTheme: Button
+              private lateinit var btnLang: Button
+              private lateinit var btnMonitorSpeed: Button
+              private lateinit var btnMonitorUsage: Button
               private lateinit var tvNetworkBadge: TextView
               private lateinit var tvIspInfo: TextView
 
+              private lateinit var tabSpeedBtn: Button
+              private lateinit var tabPingBtn: Button
+              private lateinit var tabUsageBtn: Button
+              private lateinit var speedTabContainer: LinearLayout
+              private lateinit var pingTabContainer: LinearLayout
+              private lateinit var usageTabContainer: LinearLayout
+
+              // Speed tab
               private lateinit var tvDownload: TextView
               private lateinit var tvUpload: TextView
               private lateinit var tvPing: TextView
@@ -1257,48 +1861,108 @@ jobs:
               private lateinit var tvBloatGrade: TextView
               private lateinit var tvLoadedPing: TextView
               private lateinit var tvStability: TextView
-              private lateinit var tvDataUsed: TextView
-
               private lateinit var tvReadiness: TextView
-              private lateinit var tvUsageMobileToday: TextView
-              private lateinit var tvUsageWifiToday: TextView
-              private lateinit var tvUsageMobileMonth: TextView
-              private lateinit var tvUsageWifiMonth: TextView
-              private lateinit var btnUsagePerm: Button
               private lateinit var historyContainer: LinearLayout
 
+              // Live Ping tab
+              private lateinit var spinnerPingTarget: Spinner
+              private lateinit var btnPingToggle: Button
+              private lateinit var tvPingCur: TextView
+              private lateinit var tvPingAvg: TextView
+              private lateinit var tvPingMinMax: TextView
+              private lateinit var tvPingLoss: TextView
+              private lateinit var tvPingStatus: TextView
+
+              // Classic Data Usage tab
+              private lateinit var tvSumToday: TextView
+              private lateinit var tvSumWeek: TextView
+              private lateinit var tvSumMonth: TextView
+              private lateinit var btnUsagePerm: Button
+              private lateinit var usageTableContainer: LinearLayout
+
               private var useMBps = false
+              private var isDark = true
+              private var langCode = "en"
+              private var activeTab = 0
               private var lastResult: SpeedResult? = null
               private var currentMeta: NetworkMeta? = null
 
-              private val prefs by lazy { getSharedPreferences("netpulse_native_v2", Context.MODE_PRIVATE) }
+              private val pingTargets = listOf(
+                  "Cloudflare (India Edge)" to "https://speed.cloudflare.com/__down?bytes=0",
+                  "Google Global (Low Latency)" to "https://www.google.com/generate_204",
+                  "BGMI / Mumbai Route" to "https://1.1.1.1/cdn-cgi/trace",
+                  "Free Fire / Cloudflare SG" to "https://cloudflare.com/cdn-cgi/trace"
+              )
+
+              private val prefs by lazy { getSharedPreferences("netpulse_native_v3", Context.MODE_PRIVATE) }
+
+              // Theme palette helpers
+              private fun bgColor() = if (isDark) "#060B14" else "#F1F5F9"
+              private fun cardFill() = if (isDark) "#0F172A" else "#FFFFFF"
+              private fun cardStroke() = if (isDark) "#1E293B" else "#CBD5E1"
+              private fun tableBg() = if (isDark) "#0B1324" else "#FFFFFF"
+              private fun tableHdr() = if (isDark) "#132238" else "#E2E8F0"
+              private fun tableShade() = if (isDark) "#0F1A2E" else "#F8FAFC"
+              private fun tableFtr() = if (isDark) "#11263C" else "#E0F2FE"
+              private fun textPrimary() = if (isDark) "#FFFFFF" else "#0F172A"
+              private fun textSecondary() = if (isDark) "#CBD5E1" else "#334155"
+              private fun textMuted() = if (isDark) "#94A3B8" else "#64748B"
+              private fun netCardFill() = if (isDark) "#0B1629" else "#E0F2FE"
+              private fun netCardStroke() = if (isDark) "#1E3A5F" else "#7DD3FC"
+              private fun accentCyan() = if (isDark) "#22D3EE" else "#0891B2"
+              private fun accentPurple() = if (isDark) "#A855F7" else "#7C3AED"
+              private fun accentSky() = if (isDark) "#38BDF8" else "#0284C7"
+              private fun accentGreen() = if (isDark) "#34D399" else "#059669"
+
+              private fun s(key: String) = AppStrings.t(langCode, key)
 
               override fun onCreate(savedInstanceState: Bundle?) {
                   super.onCreate(savedInstanceState)
-                  setContentView(buildRootView())
-                  refreshNetworkBadge()
-                  refreshDataUsage()
-                  renderHistory()
+                  isDark = prefs.getBoolean("dark_theme", true)
+                  langCode = prefs.getString("lang_code", "en") ?: "en"
+                  useMBps = prefs.getBoolean("use_mbps", false)
+                  rebuildUi()
                   engine.fetchMeta { meta ->
                       currentMeta = meta
-                      runOnUiThread {
-                          val loc = listOf(meta.city, meta.region).filter { it.isNotBlank() }.joinToString(", ")
-                          tvIspInfo.text = "ISP: ${meta.isp}  •  IP: ${meta.ip}" +
-                              if (loc.isNotBlank()) "\nLocation: $loc (Server: ${meta.serverColo})" else ""
-                      }
+                      runOnUiThread { applyMetaText() }
                   }
+              }
+
+              private fun rebuildUi() {
+                  window.statusBarColor = Color.parseColor(bgColor())
+                  window.navigationBarColor = Color.parseColor(bgColor())
+                  setContentView(buildRootView())
+                  speedometer.setDarkTheme(isDark)
+                  speedometer.setUnitMBps(useMBps)
+                  chartView.setDarkTheme(isDark)
+                  pingChartView.setDarkTheme(isDark)
+                  selectTab(activeTab)
+                  refreshNetworkBadge()
+                  applyMetaText()
+                  lastResult?.let { applyResultMetrics(it) }
+                  refreshDataUsageAsync()
+                  renderHistory()
+                  updateMonitorButtons()
+              }
+
+              private fun applyMetaText() {
+                  val meta = currentMeta ?: return
+                  if (!::tvIspInfo.isInitialized) return
+                  val loc = listOf(meta.city, meta.region).filter { it.isNotBlank() }.joinToString(", ")
+                  tvIspInfo.text = "ISP: ${meta.isp}  •  IP: ${meta.ip}" +
+                      if (loc.isNotBlank()) "\nLocation: $loc (Server: ${meta.serverColo})" else ""
               }
 
               override fun onResume() {
                   super.onResume()
                   refreshNetworkBadge()
-                  refreshDataUsage()
-                  updateMonitorButtonText()
+                  refreshDataUsageAsync()
+                  updateMonitorButtons()
               }
 
               private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
-              private fun cardBg(strokeHex: String = "#1E293B", fillHex: String = "#0F172A", radiusDp: Int = 16): GradientDrawable {
+              private fun cardBg(strokeHex: String = cardStroke(), fillHex: String = cardFill(), radiusDp: Int = 16): GradientDrawable {
                   return GradientDrawable().apply {
                       setColor(Color.parseColor(fillHex))
                       cornerRadius = dp(radiusDp).toFloat()
@@ -1316,16 +1980,16 @@ jobs:
 
               private fun buildRootView(): View {
                   val scroll = ScrollView(this).apply {
-                      setBackgroundColor(Color.parseColor("#060B14"))
+                      setBackgroundColor(Color.parseColor(bgColor()))
                       isFillViewport = true
                   }
                   val root = LinearLayout(this).apply {
                       orientation = LinearLayout.VERTICAL
-                      setPadding(dp(16), dp(14), dp(16), dp(28))
+                      setPadding(dp(16), dp(12), dp(16), dp(28))
                   }
                   scroll.addView(root)
 
-                  // Top Header Row
+                  // Header Row (Title + Theme + Language + Unit)
                   val headerRow = LinearLayout(this).apply {
                       orientation = LinearLayout.HORIZONTAL
                       gravity = Gravity.CENTER_VERTICAL
@@ -1335,28 +1999,59 @@ jobs:
                       layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                   }
                   titleCol.addView(TextView(this).apply {
-                      text = "NetPulse SpeedMeter"
-                      setTextColor(Color.WHITE)
-                      textSize = 22f
+                      text = "NetPulse"
+                      setTextColor(Color.parseColor(textPrimary()))
+                      textSize = 20f
                       typeface = Typeface.DEFAULT_BOLD
                   })
                   titleCol.addView(TextView(this).apply {
-                      text = "5G, Wi-Fi, Bufferbloat & Gaming Ping Analyzer"
-                      setTextColor(Color.parseColor("#94A3B8"))
-                      textSize = 12f
+                      text = s("subtitle")
+                      setTextColor(Color.parseColor(textMuted()))
+                      textSize = 11f
                   })
                   headerRow.addView(titleCol)
 
+                  btnTheme = Button(this).apply {
+                      text = if (isDark) "☀️" else "🌙"
+                      textSize = 13f
+                      background = pillBg(cardFill(), cardStroke(), 18)
+                      setPadding(dp(8), dp(2), dp(8), dp(2))
+                      minWidth = 0; minimumWidth = dp(38)
+                      minHeight = 0; minimumHeight = dp(34)
+                      layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(34)).apply { marginEnd = dp(5) }
+                      setOnClickListener {
+                          isDark = !isDark
+                          prefs.edit().putBoolean("dark_theme", isDark).apply()
+                          rebuildUi()
+                      }
+                  }
+                  headerRow.addView(btnTheme)
+
+                  btnLang = Button(this).apply {
+                      text = "🌐 ${langCode.uppercase()}"
+                      textSize = 11f
+                      setTextColor(Color.parseColor(textPrimary()))
+                      background = pillBg(cardFill(), cardStroke(), 18)
+                      setPadding(dp(8), dp(2), dp(8), dp(2))
+                      minWidth = 0; minimumWidth = dp(52)
+                      minHeight = 0; minimumHeight = dp(34)
+                      layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(34)).apply { marginEnd = dp(5) }
+                      setOnClickListener { showLanguagePicker() }
+                  }
+                  headerRow.addView(btnLang)
+
                   btnUnit = Button(this).apply {
-                      text = "Mbps"
-                      textSize = 12f
-                      setTextColor(Color.parseColor("#22D3EE"))
-                      background = pillBg("#0F172A", "#22D3EE", 20)
-                      setPadding(dp(12), dp(4), dp(12), dp(4))
-                      minHeight = 0
-                      minimumHeight = dp(34)
+                      text = if (useMBps) "MB/s" else "Mbps"
+                      textSize = 11f
+                      setTextColor(Color.parseColor(accentCyan()))
+                      background = pillBg(cardFill(), accentCyan(), 18)
+                      setPadding(dp(8), dp(2), dp(8), dp(2))
+                      minWidth = 0; minimumWidth = dp(50)
+                      minHeight = 0; minimumHeight = dp(34)
+                      layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(34))
                       setOnClickListener {
                           useMBps = !useMBps
+                          prefs.edit().putBoolean("use_mbps", useMBps).apply()
                           text = if (useMBps) "MB/s" else "Mbps"
                           speedometer.setUnitMBps(useMBps)
                           lastResult?.let { applyResultMetrics(it) }
@@ -1365,10 +2060,91 @@ jobs:
                   headerRow.addView(btnUnit)
                   root.addView(headerRow)
 
-                  // Network + ISP Card
+                  // 3-Tab Switcher Bar: Speed | Ping | Data
+                  val tabBar = LinearLayout(this).apply {
+                      orientation = LinearLayout.HORIZONTAL
+                      background = cardBg(cardStroke(), tableBg(), 14)
+                      setPadding(dp(4), dp(4), dp(4), dp(4))
+                      layoutParams = LinearLayout.LayoutParams(
+                          LinearLayout.LayoutParams.MATCH_PARENT,
+                          LinearLayout.LayoutParams.WRAP_CONTENT
+                      ).apply { topMargin = dp(10) }
+                  }
+                  tabSpeedBtn = makeTabBtn(s("tab_speed")) { selectTab(0) }
+                  tabPingBtn = makeTabBtn(s("tab_ping")) { selectTab(1) }
+                  tabUsageBtn = makeTabBtn(s("tab_usage")) {
+                      selectTab(2)
+                      refreshDataUsageAsync()
+                  }
+                  tabBar.addView(tabSpeedBtn, LinearLayout.LayoutParams(0, dp(38), 1f))
+                  tabBar.addView(tabPingBtn, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
+                  tabBar.addView(tabUsageBtn, LinearLayout.LayoutParams(0, dp(38), 1f))
+                  root.addView(tabBar)
+
+                  speedTabContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                  buildSpeedTab(speedTabContainer)
+                  root.addView(speedTabContainer)
+
+                  pingTabContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+                  buildPingTab(pingTabContainer)
+                  root.addView(pingTabContainer)
+
+                  usageTabContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+                  buildUsageTab(usageTabContainer)
+                  root.addView(usageTabContainer)
+
+                  return scroll
+              }
+
+              private fun makeTabBtn(label: String, onClick: () -> Unit): Button {
+                  return Button(this).apply {
+                      text = label
+                      textSize = 12f
+                      isAllCaps = false
+                      typeface = Typeface.DEFAULT_BOLD
+                      minHeight = 0; minimumHeight = dp(38)
+                      setOnClickListener { onClick() }
+                  }
+              }
+
+              private fun showLanguagePicker() {
+                  val names = AppStrings.LANGUAGES.map { it.second }.toTypedArray()
+                  val currentIdx = AppStrings.LANGUAGES.indexOfFirst { it.first == langCode }.coerceAtLeast(0)
+                  AlertDialog.Builder(this)
+                      .setTitle("Select Language / भाषा चुनें")
+                      .setSingleChoiceItems(names, currentIdx) { dialog, which ->
+                          langCode = AppStrings.LANGUAGES[which].first
+                          prefs.edit().putString("lang_code", langCode).apply()
+                          dialog.dismiss()
+                          rebuildUi()
+                      }
+                      .setNegativeButton("Cancel", null)
+                      .show()
+              }
+
+              private fun selectTab(idx: Int) {
+                  activeTab = idx
+                  speedTabContainer.visibility = if (idx == 0) View.VISIBLE else View.GONE
+                  pingTabContainer.visibility = if (idx == 1) View.VISIBLE else View.GONE
+                  usageTabContainer.visibility = if (idx == 2) View.VISIBLE else View.GONE
+
+                  val btns = listOf(tabSpeedBtn, tabPingBtn, tabUsageBtn)
+                  btns.forEachIndexed { i, b ->
+                      if (i == idx) {
+                          b.background = pillBg(accentCyan(), null, 11)
+                          b.setTextColor(Color.parseColor("#04101A"))
+                      } else {
+                          b.background = pillBg(tableBg(), null, 11)
+                          b.setTextColor(Color.parseColor(textMuted()))
+                      }
+                  }
+              }
+
+              // ==================== TAB 1: SPEED TEST ====================
+              private fun buildSpeedTab(container: LinearLayout) {
                   val netCard = LinearLayout(this).apply {
                       orientation = LinearLayout.VERTICAL
-                      background = cardBg("#1E3A5F", "#0B1629", 14)
+                      background = cardBg(netCardStroke(), netCardFill(), 14)
                       setPadding(dp(12), dp(10), dp(12), dp(10))
                       layoutParams = LinearLayout.LayoutParams(
                           LinearLayout.LayoutParams.MATCH_PARENT,
@@ -1377,30 +2153,28 @@ jobs:
                   }
                   tvNetworkBadge = TextView(this).apply {
                       text = "Network: Detecting..."
-                      setTextColor(Color.parseColor("#38BDF8"))
+                      setTextColor(Color.parseColor(accentSky()))
                       textSize = 13f
                       typeface = Typeface.DEFAULT_BOLD
                   }
                   tvIspInfo = TextView(this).apply {
                       text = "Detecting ISP & nearest Cloudflare edge server..."
-                      setTextColor(Color.parseColor("#94A3B8"))
+                      setTextColor(Color.parseColor(textSecondary()))
                       textSize = 12f
                       setPadding(0, dp(3), 0, 0)
                   }
                   netCard.addView(tvNetworkBadge)
                   netCard.addView(tvIspInfo)
-                  root.addView(netCard)
+                  container.addView(netCard)
 
-                  // Speedometer Gauge
                   speedometer = SpeedometerView(this).apply {
                       layoutParams = LinearLayout.LayoutParams(
                           LinearLayout.LayoutParams.MATCH_PARENT,
-                          dp(235)
-                      ).apply { topMargin = dp(6) }
+                          dp(225)
+                      ).apply { topMargin = dp(4) }
                   }
-                  root.addView(speedometer)
+                  container.addView(speedometer)
 
-                  // Action Buttons Row (START + SHARE)
                   val btnRow = LinearLayout(this).apply {
                       orientation = LinearLayout.HORIZONTAL
                       layoutParams = LinearLayout.LayoutParams(
@@ -1409,249 +2183,151 @@ jobs:
                       ).apply { topMargin = dp(4) }
                   }
                   btnStart = Button(this).apply {
-                      text = "START SPEED TEST"
+                      text = s("start_test")
                       setTextColor(Color.parseColor("#04101A"))
-                      textSize = 15f
+                      textSize = 14.5f
                       typeface = Typeface.DEFAULT_BOLD
-                      background = pillBg("#22D3EE", null, 24)
-                      layoutParams = LinearLayout.LayoutParams(0, dp(50), 1f)
+                      background = pillBg(accentCyan(), null, 24)
+                      layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f)
                       setOnClickListener { toggleSpeedTest() }
                   }
                   btnShare = Button(this).apply {
-                      text = "SHARE"
-                      setTextColor(Color.parseColor("#E2E8F0"))
-                      textSize = 13f
+                      text = s("share")
+                      setTextColor(Color.parseColor(textPrimary()))
+                      textSize = 12.5f
                       typeface = Typeface.DEFAULT_BOLD
-                      background = pillBg("#1E293B", "#334155", 24)
-                      visibility = View.GONE
-                      layoutParams = LinearLayout.LayoutParams(dp(92), dp(50)).apply { marginStart = dp(8) }
+                      background = pillBg(cardFill(), cardStroke(), 24)
+                      visibility = if (lastResult != null) View.VISIBLE else View.GONE
+                      layoutParams = LinearLayout.LayoutParams(dp(90), dp(48)).apply { marginStart = dp(8) }
                       setOnClickListener { shareLastResult() }
                   }
                   btnRow.addView(btnStart)
                   btnRow.addView(btnShare)
-                  root.addView(btnRow)
+                  container.addView(btnRow)
 
-                  // 4 Primary Metric Cards (Download, Upload, Ping, Jitter)
                   val row1 = LinearLayout(this).apply {
                       orientation = LinearLayout.HORIZONTAL
-                      layoutParams = LinearLayout.LayoutParams(
-                          LinearLayout.LayoutParams.MATCH_PARENT,
-                          LinearLayout.LayoutParams.WRAP_CONTENT
-                      ).apply { topMargin = dp(14) }
+                      layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) }
                   }
-                  val (dlCard, dlTv) = createMetricCard("DOWNLOAD", "--", "#22D3EE")
-                  val (ulCard, ulTv) = createMetricCard("UPLOAD", "--", "#A855F7")
-                  tvDownload = dlTv
-                  tvUpload = ulTv
+                  val (dlCard, dlTv) = createMetricCard(s("download"), "--", accentCyan())
+                  val (ulCard, ulTv) = createMetricCard(s("upload"), "--", accentPurple())
+                  tvDownload = dlTv; tvUpload = ulTv
                   row1.addView(dlCard, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
                   row1.addView(ulCard, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(6) })
-                  root.addView(row1)
+                  container.addView(row1)
 
                   val row2 = LinearLayout(this).apply {
                       orientation = LinearLayout.HORIZONTAL
-                      layoutParams = LinearLayout.LayoutParams(
-                          LinearLayout.LayoutParams.MATCH_PARENT,
-                          LinearLayout.LayoutParams.WRAP_CONTENT
-                      ).apply { topMargin = dp(10) }
+                      layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) }
                   }
-                  val (pingCard, pingTv) = createMetricCard("IDLE PING", "--", "#38BDF8")
-                  val (jitCard, jitTv) = createMetricCard("JITTER", "--", "#34D399")
-                  tvPing = pingTv
-                  tvJitter = jitTv
+                  val (pingCard, pingTv) = createMetricCard(s("ping"), "--", accentSky())
+                  val (jitCard, jitTv) = createMetricCard(s("jitter"), "--", accentGreen())
+                  tvPing = pingTv; tvJitter = jitTv
                   row2.addView(pingCard, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
                   row2.addView(jitCard, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(6) })
-                  root.addView(row2)
+                  container.addView(row2)
 
-                  // Bufferbloat Grade & Stability Card
                   val bloatCard = LinearLayout(this).apply {
                       orientation = LinearLayout.HORIZONTAL
                       gravity = Gravity.CENTER_VERTICAL
-                      background = cardBg("#1E293B", "#0F172A", 16)
+                      background = cardBg()
                       setPadding(dp(14), dp(12), dp(14), dp(12))
-                      layoutParams = LinearLayout.LayoutParams(
-                          LinearLayout.LayoutParams.MATCH_PARENT,
-                          LinearLayout.LayoutParams.WRAP_CONTENT
-                      ).apply { topMargin = dp(10) }
+                      layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) }
                   }
                   val bloatLeft = LinearLayout(this).apply {
                       orientation = LinearLayout.VERTICAL
                       layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                   }
                   bloatLeft.addView(TextView(this).apply {
-                      text = "BUFFERBLOAT & STABILITY"
+                      text = s("bloat")
                       setTextColor(Color.parseColor("#F59E0B"))
                       textSize = 11f
                       typeface = Typeface.DEFAULT_BOLD
                   })
                   tvLoadedPing = TextView(this).apply {
                       text = "Loaded Ping: ↓ -- ms  •  ↑ -- ms"
-                      setTextColor(Color.parseColor("#E2E8F0"))
+                      setTextColor(Color.parseColor(textPrimary()))
                       textSize = 13f
                       setPadding(0, dp(4), 0, 0)
                   }
                   tvStability = TextView(this).apply {
                       text = "Stability: --%   •   Test Data: -- MB"
-                      setTextColor(Color.parseColor("#94A3B8"))
+                      setTextColor(Color.parseColor(textMuted()))
                       textSize = 12f
                       setPadding(0, dp(2), 0, 0)
                   }
-                  tvDataUsed = tvStability
                   bloatLeft.addView(tvLoadedPing)
                   bloatLeft.addView(tvStability)
                   bloatCard.addView(bloatLeft)
 
                   tvBloatGrade = TextView(this).apply {
                       text = "--"
-                      setTextColor(Color.parseColor("#34D399"))
-                      textSize = 26f
+                      setTextColor(Color.parseColor(accentGreen()))
+                      textSize = 25f
                       typeface = Typeface.DEFAULT_BOLD
                       gravity = Gravity.CENTER
-                      background = pillBg("#0B2520", "#10B981", 14)
-                      layoutParams = LinearLayout.LayoutParams(dp(58), dp(54))
+                      background = pillBg(if (isDark) "#0B2520" else "#DCFCE7", accentGreen(), 14)
+                      layoutParams = LinearLayout.LayoutParams(dp(56), dp(52))
                   }
                   bloatCard.addView(tvBloatGrade)
-                  root.addView(bloatCard)
+                  container.addView(bloatCard)
 
-                  // Real-Time Throughput Graph Card
-                  root.addView(sectionTitle("Real-Time Throughput"))
+                  container.addView(sectionTitle(s("throughput")))
                   val chartCard = LinearLayout(this).apply {
                       orientation = LinearLayout.VERTICAL
                       background = cardBg()
                       setPadding(dp(10), dp(10), dp(10), dp(10))
-                      layoutParams = LinearLayout.LayoutParams(
-                          LinearLayout.LayoutParams.MATCH_PARENT,
-                          LinearLayout.LayoutParams.WRAP_CONTENT
-                      ).apply { topMargin = dp(6) }
+                      layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) }
                   }
                   chartCard.addView(TextView(this).apply {
-                      text = "● Download (Cyan)    ● Upload (Purple)"
-                      setTextColor(Color.parseColor("#94A3B8"))
+                      text = "● Download    ● Upload"
+                      setTextColor(Color.parseColor(textMuted()))
                       textSize = 11f
                       setPadding(dp(4), 0, 0, dp(4))
                   })
                   chartView = ThroughputChartView(this).apply {
-                      layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(125))
+                      layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(120))
                   }
                   chartCard.addView(chartView)
-                  root.addView(chartCard)
+                  container.addView(chartCard)
 
-                  // Connection Analysis & Readiness Card
-                  root.addView(sectionTitle("Connection Analysis & Readiness"))
+                  container.addView(sectionTitle(s("readiness")))
                   tvReadiness = TextView(this).apply {
                       text = "Run a speed test to check BGMI / Free Fire gaming ping, 4K streaming, and video call readiness."
-                      setTextColor(Color.parseColor("#CBD5E1"))
+                      setTextColor(Color.parseColor(textSecondary()))
                       textSize = 13f
                       setLineSpacing(dp(4).toFloat(), 1f)
                       background = cardBg()
                       setPadding(dp(14), dp(12), dp(14), dp(12))
-                      layoutParams = LinearLayout.LayoutParams(
-                          LinearLayout.LayoutParams.MATCH_PARENT,
-                          LinearLayout.LayoutParams.WRAP_CONTENT
-                      ).apply { topMargin = dp(6) }
+                      layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) }
                   }
-                  root.addView(tvReadiness)
+                  container.addView(tvReadiness)
 
-                  // Live Status-Bar Speed Meter Button
-                  btnMonitor = Button(this).apply {
-                      textSize = 13f
+                  btnMonitorSpeed = Button(this).apply {
+                      textSize = 12.5f
                       typeface = Typeface.DEFAULT_BOLD
-                      setTextColor(Color.WHITE)
-                      background = pillBg("#0F2942", "#22D3EE", 14)
-                      layoutParams = LinearLayout.LayoutParams(
-                          LinearLayout.LayoutParams.MATCH_PARENT,
-                          dp(46)
-                      ).apply { topMargin = dp(14) }
+                      setTextColor(if (isDark) Color.WHITE else Color.parseColor("#0F172A"))
+                      background = pillBg(if (isDark) "#0F2942" else "#E0F2FE", accentCyan(), 14)
+                      layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(46)).apply { topMargin = dp(12) }
                       setOnClickListener { toggleStatusBarMonitor() }
                   }
-                  updateMonitorButtonText()
-                  root.addView(btnMonitor)
+                  container.addView(btnMonitorSpeed)
 
-                  // 30-Day Wi-Fi & Mobile Data Usage Card
-                  root.addView(sectionTitle("Data Usage Tracker (Today & 30 Days)"))
-                  val usageCard = LinearLayout(this).apply {
-                      orientation = LinearLayout.VERTICAL
-                      background = cardBg()
-                      setPadding(dp(14), dp(12), dp(14), dp(12))
-                      layoutParams = LinearLayout.LayoutParams(
-                          LinearLayout.LayoutParams.MATCH_PARENT,
-                          LinearLayout.LayoutParams.WRAP_CONTENT
-                      ).apply { topMargin = dp(6) }
-                  }
-                  val uRow1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                  tvUsageMobileToday = TextView(this).apply {
-                      text = "Today Mobile: --"
-                      setTextColor(Color.parseColor("#22D3EE"))
-                      textSize = 13f
-                      typeface = Typeface.DEFAULT_BOLD
-                      layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                  }
-                  tvUsageWifiToday = TextView(this).apply {
-                      text = "Today Wi-Fi: --"
-                      setTextColor(Color.parseColor("#A855F7"))
-                      textSize = 13f
-                      typeface = Typeface.DEFAULT_BOLD
-                      layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                  }
-                  uRow1.addView(tvUsageMobileToday)
-                  uRow1.addView(tvUsageWifiToday)
-                  usageCard.addView(uRow1)
-
-                  val uRow2 = LinearLayout(this).apply {
-                      orientation = LinearLayout.HORIZONTAL
-                      setPadding(0, dp(6), 0, 0)
-                  }
-                  tvUsageMobileMonth = TextView(this).apply {
-                      text = "30d Mobile: --"
-                      setTextColor(Color.parseColor("#CBD5E1"))
-                      textSize = 12f
-                      layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                  }
-                  tvUsageWifiMonth = TextView(this).apply {
-                      text = "30d Wi-Fi: --"
-                      setTextColor(Color.parseColor("#CBD5E1"))
-                      textSize = 12f
-                      layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                  }
-                  uRow2.addView(tvUsageMobileMonth)
-                  uRow2.addView(tvUsageWifiMonth)
-                  usageCard.addView(uRow2)
-
-                  btnUsagePerm = Button(this).apply {
-                      text = "GRANT USAGE ACCESS (FOR 30-DAY DATA)"
-                      textSize = 12f
-                      setTextColor(Color.parseColor("#04101A"))
-                      typeface = Typeface.DEFAULT_BOLD
-                      background = pillBg("#38BDF8", null, 12)
-                      layoutParams = LinearLayout.LayoutParams(
-                          LinearLayout.LayoutParams.MATCH_PARENT,
-                          dp(40)
-                      ).apply { topMargin = dp(10) }
-                      setOnClickListener {
-                          startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-                      }
-                  }
-                  usageCard.addView(btnUsagePerm)
-                  root.addView(usageCard)
-
-                  // Recent Test History Section
                   val histHeader = LinearLayout(this).apply {
                       orientation = LinearLayout.HORIZONTAL
                       gravity = Gravity.CENTER_VERTICAL
-                      layoutParams = LinearLayout.LayoutParams(
-                          LinearLayout.LayoutParams.MATCH_PARENT,
-                          LinearLayout.LayoutParams.WRAP_CONTENT
-                      ).apply { topMargin = dp(16) }
+                      layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(16) }
                   }
                   histHeader.addView(TextView(this).apply {
-                      text = "Recent Speed Tests"
-                      setTextColor(Color.WHITE)
+                      text = s("history")
+                      setTextColor(Color.parseColor(textPrimary()))
                       textSize = 15f
                       typeface = Typeface.DEFAULT_BOLD
                       layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                   })
                   histHeader.addView(TextView(this).apply {
-                      text = "Clear"
-                      setTextColor(Color.parseColor("#F87171"))
+                      text = s("clear")
+                      setTextColor(Color.parseColor("#EF4444"))
                       textSize = 12f
                       setPadding(dp(8), dp(4), dp(4), dp(4))
                       setOnClickListener {
@@ -1659,47 +2335,300 @@ jobs:
                           renderHistory()
                       }
                   })
-                  root.addView(histHeader)
+                  container.addView(histHeader)
 
                   historyContainer = LinearLayout(this).apply {
                       orientation = LinearLayout.VERTICAL
-                      layoutParams = LinearLayout.LayoutParams(
-                          LinearLayout.LayoutParams.MATCH_PARENT,
-                          LinearLayout.LayoutParams.WRAP_CONTENT
-                      ).apply { topMargin = dp(6) }
+                      layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) }
                   }
-                  root.addView(historyContainer)
+                  container.addView(historyContainer)
 
-                  // Quick Fix Guide Card (Gaming Ping & Bufferbloat)
-                  root.addView(sectionTitle("How to Fix High Ping & Slow 5G/Wi-Fi"))
-                  root.addView(TextView(this).apply {
-                      text = "• Lower BGMI / Free Fire Ping: Switch to 5 GHz Wi-Fi or lock strong 5G signal, and pause background downloads.\n" +
+                  container.addView(sectionTitle(s("guide")))
+                  container.addView(TextView(this).apply {
+                      text = "• Lower BGMI / Free Fire Ping: Switch to 5 GHz Wi-Fi or strong 5G signal, and pause background downloads.\n" +
                           "• Reduce Bufferbloat: Enable SQM / QoS on your router if Loaded Ping jumps +60 ms above Idle Ping.\n" +
                           "• Boost 5G Speed: Move closer to a window or open area; thick walls weaken 5G bands."
-                      setTextColor(Color.parseColor("#94A3B8"))
+                      setTextColor(Color.parseColor(textSecondary()))
                       textSize = 12f
                       setLineSpacing(dp(4).toFloat(), 1f)
                       background = cardBg()
                       setPadding(dp(14), dp(12), dp(14), dp(12))
-                      layoutParams = LinearLayout.LayoutParams(
-                          LinearLayout.LayoutParams.MATCH_PARENT,
-                          LinearLayout.LayoutParams.WRAP_CONTENT
-                      ).apply { topMargin = dp(6) }
+                      layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) }
                   })
+              }
 
-                  return scroll
+              // ==================== TAB 2: LIVE PING MONITOR ====================
+              private fun buildPingTab(container: LinearLayout) {
+                  container.addView(sectionTitle(s("ping_title")))
+
+                  val targetCard = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      background = cardBg()
+                      setPadding(dp(12), dp(10), dp(12), dp(10))
+                      layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
+                  }
+                  targetCard.addView(TextView(this).apply {
+                      text = "Target Server / Game Route"
+                      setTextColor(Color.parseColor(textMuted()))
+                      textSize = 11.5f
+                      typeface = Typeface.DEFAULT_BOLD
+                  })
+                  spinnerPingTarget = Spinner(this).apply {
+                      val adapter = ArrayAdapter(
+                          this@MainActivity,
+                          android.R.layout.simple_spinner_dropdown_item,
+                          pingTargets.map { it.first }
+                      )
+                      this.adapter = adapter
+                      layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) }
+                  }
+                  targetCard.addView(spinnerPingTarget)
+                  container.addView(targetCard)
+
+                  btnPingToggle = Button(this).apply {
+                      text = if (pingMonitor.isRunning()) s("stop_ping") else s("start_ping")
+                      setTextColor(Color.parseColor("#04101A"))
+                      textSize = 14.5f
+                      typeface = Typeface.DEFAULT_BOLD
+                      background = pillBg(if (pingMonitor.isRunning()) "#F87171" else accentCyan(), null, 24)
+                      layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(12) }
+                      setOnClickListener { toggleLivePing() }
+                  }
+                  container.addView(btnPingToggle)
+
+                  val pRow1 = LinearLayout(this).apply {
+                      orientation = LinearLayout.HORIZONTAL
+                      layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) }
+                  }
+                  val (c1, t1) = createMetricCard(s("current_ping"), "-- ms", accentCyan())
+                  val (c2, t2) = createMetricCard(s("avg_ping"), "-- ms", accentSky())
+                  tvPingCur = t1; tvPingAvg = t2
+                  pRow1.addView(c1, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
+                  pRow1.addView(c2, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(6) })
+                  container.addView(pRow1)
+
+                  val pRow2 = LinearLayout(this).apply {
+                      orientation = LinearLayout.HORIZONTAL
+                      layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) }
+                  }
+                  val (c3, t3) = createMetricCard(s("minmax_ping"), "-- / --", accentGreen())
+                  val (c4, t4) = createMetricCard(s("loss_ping"), "0%", "#F59E0B")
+                  tvPingMinMax = t3; tvPingLoss = t4
+                  pRow2.addView(c3, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
+                  pRow2.addView(c4, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(6) })
+                  container.addView(pRow2)
+
+                  val pChartCard = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      background = cardBg()
+                      setPadding(dp(10), dp(10), dp(10), dp(10))
+                      layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) }
+                  }
+                  tvPingStatus = TextView(this).apply {
+                      text = "● Green ≤50ms   ● Amber 51–100ms   ● Red >100ms"
+                      setTextColor(Color.parseColor(textMuted()))
+                      textSize = 11f
+                      setPadding(dp(4), 0, 0, dp(4))
+                  }
+                  pChartCard.addView(tvPingStatus)
+                  pingChartView = PingChartView(this).apply {
+                      layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(170))
+                  }
+                  pChartCard.addView(pingChartView)
+                  container.addView(pChartCard)
+              }
+
+              private fun toggleLivePing() {
+                  if (pingMonitor.isRunning()) {
+                      pingMonitor.stop()
+                      btnPingToggle.text = s("start_ping")
+                      btnPingToggle.background = pillBg(accentCyan(), null, 24)
+                      return
+                  }
+                  val idx = spinnerPingTarget.selectedItemPosition.coerceIn(0, pingTargets.lastIndex)
+                  val url = pingTargets[idx].second
+                  pingChartView.reset()
+                  btnPingToggle.text = s("stop_ping")
+                  btnPingToggle.background = pillBg("#F87171", null, 24)
+
+                  pingMonitor.start(url) { tick ->
+                      runOnUiThread {
+                          tvPingCur.text = if (tick.isLoss) "TIMEOUT" else "${tick.currentMs} ms"
+                          tvPingAvg.text = "${tick.avgMs} ms"
+                          tvPingMinMax.text = "${tick.minMs} / ${tick.maxMs} ms"
+                          tvPingLoss.text = "${tick.lossPct}% (J: ${tick.jitterMs}ms)"
+                          tvPingStatus.text = "Sent: ${tick.totalSent} probes  •  Jitter: ${tick.jitterMs} ms"
+                          pingChartView.addPing(tick.currentMs)
+                      }
+                  }
+              }
+
+              // ==================== TAB 3: CLASSIC 30-DAY DATA USAGE ====================
+              private fun buildUsageTab(container: LinearLayout) {
+                  btnMonitorUsage = Button(this).apply {
+                      textSize = 12.5f
+                      typeface = Typeface.DEFAULT_BOLD
+                      setTextColor(if (isDark) Color.WHITE else Color.parseColor("#0F172A"))
+                      background = pillBg(if (isDark) "#0F2942" else "#E0F2FE", accentCyan(), 14)
+                      layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(46)).apply { topMargin = dp(12) }
+                      setOnClickListener { toggleStatusBarMonitor() }
+                  }
+                  container.addView(btnMonitorUsage)
+
+                  val sumRow = LinearLayout(this).apply {
+                      orientation = LinearLayout.HORIZONTAL
+                      layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) }
+                  }
+                  val (c1, t1) = createCompactSummaryCard(s("today"), "--", accentCyan())
+                  val (c2, t2) = createCompactSummaryCard(s("days7"), "--", accentSky())
+                  val (c3, t3) = createCompactSummaryCard(s("days30"), "--", accentPurple())
+                  tvSumToday = t1; tvSumWeek = t2; tvSumMonth = t3
+                  sumRow.addView(c1, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(4) })
+                  sumRow.addView(c2, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
+                  sumRow.addView(c3, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(4) })
+                  container.addView(sumRow)
+
+                  btnUsagePerm = Button(this).apply {
+                      text = s("grant_usage")
+                      textSize = 12f
+                      setTextColor(Color.parseColor("#04101A"))
+                      typeface = Typeface.DEFAULT_BOLD
+                      background = pillBg(accentSky(), null, 12)
+                      layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44)).apply { topMargin = dp(12) }
+                      setOnClickListener { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+                  }
+                  container.addView(btnUsagePerm)
+
+                  container.addView(sectionTitle(s("daily_table")))
+                  val tableCard = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      background = cardBg(cardStroke(), tableBg(), 14)
+                      layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
+                  }
+                  tableCard.addView(buildUsageTableRow(s("col_date"), s("col_mobile"), s("col_wifi"), s("col_total"), true, false, false))
+                  usageTableContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                  tableCard.addView(usageTableContainer)
+                  container.addView(tableCard)
+              }
+
+              private fun createCompactSummaryCard(label: String, initial: String, colorHex: String): Pair<LinearLayout, TextView> {
+                  val card = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      gravity = Gravity.CENTER
+                      background = cardBg(cardStroke(), cardFill(), 14)
+                      setPadding(dp(8), dp(10), dp(8), dp(10))
+                  }
+                  card.addView(TextView(this).apply {
+                      text = label
+                      setTextColor(Color.parseColor(colorHex))
+                      textSize = 10.5f
+                      typeface = Typeface.DEFAULT_BOLD
+                      gravity = Gravity.CENTER
+                  })
+                  val tv = TextView(this).apply {
+                      text = initial
+                      setTextColor(Color.parseColor(textPrimary()))
+                      textSize = 14.5f
+                      typeface = Typeface.DEFAULT_BOLD
+                      gravity = Gravity.CENTER
+                      setPadding(0, dp(4), 0, 0)
+                  }
+                  card.addView(tv)
+                  return Pair(card, tv)
+              }
+
+              private fun buildUsageTableRow(
+                  colDate: String,
+                  colMobile: String,
+                  colWifi: String,
+                  colTotal: String,
+                  isHeader: Boolean,
+                  isFooter: Boolean,
+                  shaded: Boolean
+              ): LinearLayout {
+                  val row = LinearLayout(this).apply {
+                      orientation = LinearLayout.HORIZONTAL
+                      setPadding(dp(12), dp(10), dp(12), dp(10))
+                      when {
+                          isHeader -> setBackgroundColor(Color.parseColor(tableHdr()))
+                          isFooter -> setBackgroundColor(Color.parseColor(tableFtr()))
+                          shaded -> setBackgroundColor(Color.parseColor(tableShade()))
+                          else -> setBackgroundColor(Color.TRANSPARENT)
+                      }
+                  }
+                  fun cell(textStr: String, weight: Float, align: Int, colorHex: String, bold: Boolean): TextView {
+                      return TextView(this).apply {
+                          text = textStr
+                          setTextColor(Color.parseColor(colorHex))
+                          textSize = if (isHeader) 11.5f else 12.5f
+                          typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                          gravity = align
+                          layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, weight)
+                      }
+                  }
+                  row.addView(cell(colDate, 1.15f, Gravity.START, if (isHeader) textMuted() else textPrimary(), isHeader || isFooter || colDate == "Today"))
+                  row.addView(cell(colMobile, 1.0f, Gravity.END, if (isHeader || isFooter) accentCyan() else textSecondary(), isHeader || isFooter))
+                  row.addView(cell(colWifi, 1.0f, Gravity.END, if (isHeader || isFooter) accentPurple() else textSecondary(), isHeader || isFooter))
+                  row.addView(cell(colTotal, 1.05f, Gravity.END, if (isHeader || isFooter) accentGreen() else textPrimary(), isHeader || isFooter || colDate == "Today"))
+                  return row
+              }
+
+              private fun refreshDataUsageAsync() {
+                  Thread {
+                      val u = DataUsageManager.getUsageSummary(this)
+                      runOnUiThread {
+                          if (!::usageTableContainer.isInitialized) return@runOnUiThread
+                          if (!u.hasPermission) {
+                              btnUsagePerm.visibility = View.VISIBLE
+                              tvSumToday.text = "Grant"
+                              tvSumWeek.text = "--"
+                              tvSumMonth.text = "--"
+                              usageTableContainer.removeAllViews()
+                              usageTableContainer.addView(TextView(this).apply {
+                                  text = "Tap the blue button above to enable 30-day Mobile & Wi-Fi daily table."
+                                  setTextColor(Color.parseColor(textMuted()))
+                                  textSize = 12.5f
+                                  setPadding(dp(14), dp(16), dp(14), dp(16))
+                              })
+                          } else {
+                              btnUsagePerm.visibility = View.GONE
+                              tvSumToday.text = DataUsageManager.formatBytes(u.todayMobileBytes + u.todayWifiBytes)
+                              tvSumWeek.text = DataUsageManager.formatBytes(u.weekMobileBytes + u.weekWifiBytes)
+                              tvSumMonth.text = DataUsageManager.formatBytes(u.monthMobileBytes + u.monthWifiBytes)
+
+                              usageTableContainer.removeAllViews()
+                              u.dailyRows.forEachIndexed { idx, r ->
+                                  usageTableContainer.addView(
+                                      buildUsageTableRow(
+                                          r.dateLabel,
+                                          DataUsageManager.formatBytes(r.mobileBytes),
+                                          DataUsageManager.formatBytes(r.wifiBytes),
+                                          DataUsageManager.formatBytes(r.totalBytes),
+                                          false, false, idx % 2 == 1
+                                      )
+                                  )
+                              }
+                              usageTableContainer.addView(
+                                  buildUsageTableRow(
+                                      "30d Total",
+                                      DataUsageManager.formatBytes(u.monthMobileBytes),
+                                      DataUsageManager.formatBytes(u.monthWifiBytes),
+                                      DataUsageManager.formatBytes(u.monthMobileBytes + u.monthWifiBytes),
+                                      false, true, false
+                                  )
+                              )
+                          }
+                      }
+                  }.start()
               }
 
               private fun sectionTitle(label: String): TextView {
                   return TextView(this).apply {
                       text = label
-                      setTextColor(Color.WHITE)
+                      setTextColor(Color.parseColor(textPrimary()))
                       textSize = 15f
                       typeface = Typeface.DEFAULT_BOLD
-                      layoutParams = LinearLayout.LayoutParams(
-                          LinearLayout.LayoutParams.MATCH_PARENT,
-                          LinearLayout.LayoutParams.WRAP_CONTENT
-                      ).apply { topMargin = dp(16) }
+                      layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(14) }
                   }
               }
 
@@ -1717,8 +2646,8 @@ jobs:
                   })
                   val tvVal = TextView(this).apply {
                       text = initial
-                      setTextColor(Color.WHITE)
-                      textSize = 20f
+                      setTextColor(Color.parseColor(textPrimary()))
+                      textSize = 19f
                       typeface = Typeface.DEFAULT_BOLD
                       setPadding(0, dp(3), 0, 0)
                   }
@@ -1735,13 +2664,13 @@ jobs:
               private fun toggleSpeedTest() {
                   if (engine.isRunning()) {
                       engine.stop()
-                      btnStart.text = "START SPEED TEST"
-                      speedometer.update(0f, "STOPPED", "#94A3B8")
+                      btnStart.text = s("start_test")
+                      speedometer.update(0f, "STOPPED", textMuted())
                       return
                   }
                   refreshNetworkBadge()
                   chartView.reset()
-                  btnStart.text = "STOP TEST"
+                  btnStart.text = s("stop_test")
                   btnShare.visibility = View.GONE
                   tvDownload.text = "..."
                   tvUpload.text = "..."
@@ -1773,18 +2702,18 @@ jobs:
                       onComplete = { res ->
                           runOnUiThread {
                               lastResult = res
-                              btnStart.text = "RUN AGAIN"
+                              btnStart.text = s("run_again")
                               btnShare.visibility = View.VISIBLE
-                              speedometer.update(res.downloadMbps, "COMPLETE", "#34D399")
+                              speedometer.update(res.downloadMbps, "COMPLETE", accentGreen())
                               applyResultMetrics(res)
                               saveToHistory(res)
                               renderHistory()
-                              refreshDataUsage()
+                              refreshDataUsageAsync()
                           }
                       },
                       onError = { msg ->
                           runOnUiThread {
-                              btnStart.text = "TRY AGAIN"
+                              btnStart.text = s("run_again")
                               speedometer.update(0f, "ERROR", "#F87171")
                               Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
                           }
@@ -1799,10 +2728,10 @@ jobs:
                   tvJitter.text = "${res.jitterMs} ms"
                   tvBloatGrade.text = res.bufferbloatGrade
                   val gradeColor = when (res.bufferbloatGrade) {
-                      "A+", "A" -> "#34D399"
-                      "B" -> "#22D3EE"
-                      "C" -> "#FBBF24"
-                      else -> "#F87171"
+                      "A+", "A" -> accentGreen()
+                      "B" -> accentCyan()
+                      "C" -> "#F59E0B"
+                      else -> "#EF4444"
                   }
                   tvBloatGrade.setTextColor(Color.parseColor(gradeColor))
                   tvLoadedPing.text = "Loaded Ping: ↓ ${res.dlLoadedPingMs} ms  •  ↑ ${res.ulLoadedPingMs} ms"
@@ -1847,7 +2776,6 @@ jobs:
               private fun toggleStatusBarMonitor() {
                   if (SpeedMonitorService.isRunning) {
                       stopService(Intent(this, SpeedMonitorService::class.java))
-                      btnMonitor.text = "ENABLE LIVE STATUS-BAR SPEED METER"
                   } else {
                       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                           ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -1857,33 +2785,14 @@ jobs:
                       }
                       val i = Intent(this, SpeedMonitorService::class.java)
                       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(i) else startService(i)
-                      btnMonitor.text = "STOP LIVE STATUS-BAR SPEED METER"
                   }
+                  updateMonitorButtons()
               }
 
-              private fun updateMonitorButtonText() {
-                  btnMonitor.text = if (SpeedMonitorService.isRunning) {
-                      "STOP LIVE STATUS-BAR SPEED METER"
-                  } else {
-                      "ENABLE LIVE STATUS-BAR SPEED METER"
-                  }
-              }
-
-              private fun refreshDataUsage() {
-                  val u = DataUsageManager.getUsageSummary(this)
-                  if (u.hasPermission) {
-                      btnUsagePerm.visibility = View.GONE
-                      tvUsageMobileToday.text = "Today Mobile: ${DataUsageManager.formatBytes(u.todayMobileBytes)}"
-                      tvUsageWifiToday.text = "Today Wi-Fi: ${DataUsageManager.formatBytes(u.todayWifiBytes)}"
-                      tvUsageMobileMonth.text = "30d Mobile: ${DataUsageManager.formatBytes(u.monthMobileBytes)}"
-                      tvUsageWifiMonth.text = "30d Wi-Fi: ${DataUsageManager.formatBytes(u.monthWifiBytes)}"
-                  } else {
-                      btnUsagePerm.visibility = View.VISIBLE
-                      tvUsageMobileToday.text = "Today Mobile: Grant access"
-                      tvUsageWifiToday.text = "Today Wi-Fi: Grant access"
-                      tvUsageMobileMonth.text = "30d Mobile: --"
-                      tvUsageWifiMonth.text = "30d Wi-Fi: --"
-                  }
+              private fun updateMonitorButtons() {
+                  val label = if (SpeedMonitorService.isRunning) s("stop_bar") else s("enable_bar")
+                  if (::btnMonitorSpeed.isInitialized) btnMonitorSpeed.text = label
+                  if (::btnMonitorUsage.isInitialized) btnMonitorUsage.text = label
               }
 
               private fun getNetworkLabel(): String {
@@ -1899,7 +2808,7 @@ jobs:
               }
 
               private fun refreshNetworkBadge() {
-                  tvNetworkBadge.text = "Network: ${getNetworkLabel()}"
+                  if (::tvNetworkBadge.isInitialized) tvNetworkBadge.text = "Network: ${getNetworkLabel()}"
               }
 
               private fun saveToHistory(res: SpeedResult) {
@@ -1914,19 +2823,18 @@ jobs:
                   }
                   val next = JSONArray()
                   next.put(obj)
-                  for (i in 0 until minOf(arr.length(), 14)) {
-                      next.put(arr.getJSONObject(i))
-                  }
+                  for (i in 0 until minOf(arr.length(), 14)) next.put(arr.getJSONObject(i))
                   prefs.edit().putString("history_v2", next.toString()).apply()
               }
 
               private fun renderHistory() {
+                  if (!::historyContainer.isInitialized) return
                   historyContainer.removeAllViews()
                   val arr = JSONArray(prefs.getString("history_v2", "[]") ?: "[]")
                   if (arr.length() == 0) {
                       historyContainer.addView(TextView(this).apply {
-                          text = "No tests yet. Tap START SPEED TEST above."
-                          setTextColor(Color.parseColor("#64748B"))
+                          text = "No tests yet."
+                          setTextColor(Color.parseColor(textMuted()))
                           textSize = 13f
                           setPadding(dp(4), dp(4), dp(4), dp(4))
                       })
@@ -1943,20 +2851,18 @@ jobs:
                       val net = o.optString("net", "")
                       historyContainer.addView(TextView(this).apply {
                           text = "$dateStr ($net)  •  Grade $grade\n↓ ${String.format("%.1f", dl)} Mbps   •   ↑ ${String.format("%.1f", ul)} Mbps   •   Ping $ping ms"
-                          setTextColor(Color.parseColor("#CBD5E1"))
+                          setTextColor(Color.parseColor(textSecondary()))
                           textSize = 12f
                           background = cardBg()
                           setPadding(dp(12), dp(10), dp(12), dp(10))
-                          layoutParams = LinearLayout.LayoutParams(
-                              LinearLayout.LayoutParams.MATCH_PARENT,
-                              LinearLayout.LayoutParams.WRAP_CONTENT
-                          ).apply { bottomMargin = dp(8) }
+                          layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
                       })
                   }
               }
 
               override fun onDestroy() {
                   engine.stop()
+                  pingMonitor.stop()
                   super.onDestroy()
               }
           }
@@ -1976,26 +2882,26 @@ jobs:
         run: gradle assembleRelease --no-daemon
 
       - name: Rename Release APK
-        run: cp app/build/outputs/apk/release/app-release.apk NetPulse-SpeedMeter-v1.1.0.apk
+        run: cp app/build/outputs/apk/release/app-release.apk NetPulse-SpeedMeter-v1.3.0.apk
 
       - name: Upload Signed APK & Keystore Backup Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: NetPulse-Native-Uptodown-v1.1.0
+          name: NetPulse-Native-Uptodown-v1.3.0
           path: |
-            NetPulse-SpeedMeter-v1.1.0.apk
+            NetPulse-SpeedMeter-v1.3.0.apk
             app/netpulse-native-release.jks
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.1.0
-          name: NetPulse SpeedMeter v1.1.0 (Full Native - Uptodown Ready)
-          files: NetPulse-SpeedMeter-v1.1.0.apk
+          tag_name: v1.3.0
+          name: NetPulse SpeedMeter v1.3.0 (Complete Native - Theme, 8 Languages & Live Ping)
+          files: NetPulse-SpeedMeter-v1.3.0.apk
           body: |
-            100% Pure Native Kotlin Android APK (Zero WebView, Target SDK 35) with full NetPulse WebView features:
-            - OkHttp 4.12 HTTP/2 persistent connection pool (accurate 5G/Wi-Fi Download, Upload, Idle Ping & Jitter)
-            - Loaded Ping & Bufferbloat Grade (A+ to F) + Connection Stability %
-            - Real-Time Throughput Live Curve Graph + Mbps / MB/s unit toggle
-            - Live Status-Bar Speed Meter + Today & 30-Day Mobile/Wi-Fi Data Usage Tracker
-            - ISP / Public IP / Location detection + 1-tap Share Result + Recent History
+            100% Pure Native Kotlin Android APK (Zero WebView, Target SDK 35) with:
+            - Dark & Light Theme toggle
+            - 8 Languages: English, Hindi, Tamil, Telugu, Kannada, Malayalam, Bengali, Marathi
+            - Live Gaming & Network Ping Monitor tab with real-time graph, Min/Max/Avg, Jitter & Packet Loss
+            - Classic 30-Day Data Usage table (Date | Mobile | Wi-Fi | Total) + Live Status-Bar Speed Meter
+            - OkHttp 4.12 HTTP/2 accurate Speed Test, Bufferbloat Grade & Real-Time Throughput Graph
