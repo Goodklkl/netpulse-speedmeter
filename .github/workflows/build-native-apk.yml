@@ -1,4 +1,4 @@
-name: Build NetPulse Pure Native APK
+name: Build NetPulse Pure Native APK (Uptodown Ready)
 
 on:
   push:
@@ -12,58 +12,70 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - uses: gradle/actions/setup-gradle@v4
+      - name: Setup Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
-      - name: Generate Pure Native Kotlin Project
+      - name: Generate Pure Native Kotlin Android Project
         run: |
           mkdir -p app/src/main/java/com/netpulse/speedmeter
           mkdir -p app/src/main/res/drawable
           mkdir -p app/src/main/res/mipmap-anydpi-v26
           mkdir -p app/src/main/res/values
 
-          cat << 'EOF' > settings.gradle.kts
+          cat << 'GRADLE_EOF' > settings.gradle.kts
           pluginManagement {
-              repositories { google(); mavenCentral(); gradlePluginPortal() }
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
           }
           dependencyResolutionManagement {
               repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-              repositories { google(); mavenCentral() }
+              repositories {
+                  google()
+                  mavenCentral()
+              }
           }
           rootProject.name = "NetPulseNative"
           include(":app")
-          EOF
+          GRADLE_EOF
 
-          cat << 'EOF' > build.gradle.kts
+          cat << 'GRADLE_EOF' > build.gradle.kts
           plugins {
               id("com.android.application") version "8.5.2" apply false
               id("org.jetbrains.kotlin.android") version "1.9.24" apply false
           }
-          EOF
+          GRADLE_EOF
 
-          cat << 'EOF' > gradle.properties
+          cat << 'GRADLE_EOF' > gradle.properties
           org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
           android.useAndroidX=true
           kotlin.code.style=official
           android.nonTransitiveRClass=true
-          EOF
+          GRADLE_EOF
 
-          cat << 'EOF' > app/build.gradle.kts
+          cat << 'GRADLE_EOF' > app/build.gradle.kts
           plugins {
               id("com.android.application")
               id("org.jetbrains.kotlin.android")
           }
+
           android {
               namespace = "com.netpulse.speedmeter"
               compileSdk = 35
+
               defaultConfig {
                   applicationId = "com.netpulse.speedmeter"
                   minSdk = 24
@@ -71,41 +83,49 @@ jobs:
                   versionCode = 1
                   versionName = "1.0.0"
               }
+
               signingConfigs {
                   create("release") {
                       storeFile = file("netpulse-native-release.jks")
-                      storePassword = "NetPulse2026!"
+                      storePassword = System.getenv("KEYSTORE_PASS") ?: "NetPulse2026!"
                       keyAlias = "netpulse_native"
-                      keyPassword = "NetPulse2026!"
+                      keyPassword = System.getenv("KEYSTORE_PASS") ?: "NetPulse2026!"
                   }
               }
+
               buildTypes {
                   release {
                       isMinifyEnabled = false
                       signingConfig = signingConfigs.getByName("release")
                   }
               }
+
               compileOptions {
                   sourceCompatibility = JavaVersion.VERSION_17
                   targetCompatibility = JavaVersion.VERSION_17
               }
-              kotlinOptions { jvmTarget = "17" }
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
           }
+
           dependencies {
               implementation("androidx.core:core-ktx:1.13.1")
               implementation("androidx.appcompat:appcompat:1.7.0")
               implementation("com.google.android.material:material:1.12.0")
           }
-          EOF
+          GRADLE_EOF
 
-          cat << 'EOF' > app/src/main/AndroidManifest.xml
+          cat << 'XML_EOF' > app/src/main/AndroidManifest.xml
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
               <uses-permission android:name="android.permission.INTERNET" />
               <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
               <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
               <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
               <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+
               <application
                   android:allowBackup="true"
                   android:icon="@mipmap/ic_launcher"
@@ -113,6 +133,7 @@ jobs:
                   android:label="NetPulse SpeedMeter"
                   android:supportsRtl="true"
                   android:theme="@style/Theme.NetPulse">
+
                   <activity
                       android:name=".MainActivity"
                       android:exported="true"
@@ -122,19 +143,20 @@ jobs:
                           <category android:name="android.intent.category.LAUNCHER" />
                       </intent-filter>
                   </activity>
+
                   <service
                       android:name=".SpeedMonitorService"
                       android:exported="false"
                       android:foregroundServiceType="specialUse">
                       <property
                           android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                          android:value="Live real-time network speed meter in notification bar" />
+                          android:value="Live real-time network speed meter displayed in notification bar" />
                   </service>
               </application>
           </manifest>
-          EOF
+          XML_EOF
 
-          cat << 'EOF' > app/src/main/res/values/themes.xml
+          cat << 'XML_EOF' > app/src/main/res/values/themes.xml
           <?xml version="1.0" encoding="utf-8"?>
           <resources>
               <style name="Theme.NetPulse" parent="Theme.Material3.Dark.NoActionBar">
@@ -143,19 +165,927 @@ jobs:
                   <item name="android:windowBackground">#070D19</item>
               </style>
           </resources>
-          EOF
+          XML_EOF
 
-          cat << 'EOF' > app/src/main/res/drawable/ic_launcher_bg.xml
+          cat << 'XML_EOF' > app/src/main/res/drawable/ic_launcher_bg.xml
           <?xml version="1.0" encoding="utf-8"?>
           <vector xmlns:android="http://schemas.android.com/apk/res/android"
-              android:width="108dp" android:height="108dp"
-              android:viewportWidth="108" android:viewportHeight="108">
+              android:width="108dp"
+              android:height="108dp"
+              android:viewportWidth="108"
+              android:viewportHeight="108">
               <path android:fillColor="#0B1221" android:pathData="M0,0h108v108h-108z" />
-              <path android:fillColor="#0EA5E9" android:fillAlpha="0.18" android:pathData="M54,12A42,42 0 1,1 53.99,12Z" />
+              <path android:fillColor="#0EA5E9" android:fillAlpha="0.18"
+                  android:pathData="M54,12A42,42 0 1,1 53.99,12Z" />
           </vector>
-          EOF
+          XML_EOF
 
-          cat << 'EOF' > app/src/main/res/drawable/ic_launcher_fg.xml
+          cat << 'XML_EOF' > app/src/main/res/drawable/ic_launcher_fg.xml
           <?xml version="1.0" encoding="utf-8"?>
           <vector xmlns:android="http://schemas.android.com/apk/res/android"
-              android:width="108dp" android:height="
+              android:width="108dp"
+              android:height="108dp"
+              android:viewportWidth="108"
+              android:viewportHeight="108">
+              <path
+                  android:pathData="M30,68 A28,28 0 1,1 78,68"
+                  android:strokeWidth="6.5"
+                  android:strokeColor="#38BDF8"
+                  android:strokeLineCap="round"
+                  android:fillColor="#00000000" />
+              <path
+                  android:pathData="M54,58 L71,40"
+                  android:strokeWidth="5.5"
+                  android:strokeColor="#22D3EE"
+                  android:strokeLineCap="round" />
+              <path
+                  android:fillColor="#FFFFFF"
+                  android:pathData="M54,52 A6,6 0 1,1 53.99,52 Z" />
+          </vector>
+          XML_EOF
+
+          cat << 'XML_EOF' > app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@drawable/ic_launcher_bg" />
+              <foreground android:drawable="@drawable/ic_launcher_fg" />
+          </adaptive-icon>
+          XML_EOF
+
+          cat << 'KT_EOF' > app/src/main/java/com/netpulse/speedmeter/SpeedometerView.kt
+          package com.netpulse.speedmeter
+
+          import android.content.Context
+          import android.graphics.*
+          import android.util.AttributeSet
+          import android.view.View
+          import kotlin.math.*
+
+          class SpeedometerView @JvmOverloads constructor(
+              context: Context,
+              attrs: AttributeSet? = null
+          ) : View(context, attrs) {
+
+              private var currentMbps = 0f
+              private var displayMbps = 0f
+              private var phaseText = "READY"
+              private var accentColor = Color.parseColor("#22D3EE")
+
+              private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                  style = Paint.Style.STROKE
+                  strokeWidth = 28f
+                  strokeCap = Paint.Cap.ROUND
+                  color = Color.parseColor("#1E293B")
+              }
+
+              private val progressPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                  style = Paint.Style.STROKE
+                  strokeWidth = 28f
+                  strokeCap = Paint.Cap.ROUND
+                  color = accentColor
+              }
+
+              private val needlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                  style = Paint.Style.STROKE
+                  strokeWidth = 9f
+                  strokeCap = Paint.Cap.ROUND
+                  color = Color.WHITE
+              }
+
+              private val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                  color = Color.WHITE
+                  textAlign = Paint.Align.CENTER
+                  typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+              }
+
+              private val unitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                  color = Color.parseColor("#94A3B8")
+                  textAlign = Paint.Align.CENTER
+                  typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+              }
+
+              private val phasePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                  color = accentColor
+                  textAlign = Paint.Align.CENTER
+                  typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+              }
+
+              private val arcRect = RectF()
+
+              fun updateGauge(mbps: Float, phase: String, colorHex: String = "#22D3EE") {
+                  currentMbps = mbps.coerceAtLeast(0f)
+                  phaseText = phase
+                  accentColor = Color.parseColor(colorHex)
+                  progressPaint.color = accentColor
+                  phasePaint.color = accentColor
+                  invalidate()
+              }
+
+              private fun mapMbpsToFraction(mbps: Float): Float {
+                  if (mbps <= 0f) return 0f
+                  // Non-linear scale: 0..500 Mbps feels smooth for both 4G and 5G
+                  return (ln(1f + mbps / 15f) / ln(1f + 500f / 15f)).coerceIn(0f, 1f)
+              }
+
+              override fun onDraw(canvas: Canvas) {
+                  super.onDraw(canvas)
+                  val diff = currentMbps - displayMbps
+                  if (abs(diff) > 0.2f) {
+                      displayMbps += diff * 0.25f
+                      postInvalidateOnAnimation()
+                  } else {
+                      displayMbps = currentMbps
+                  }
+
+                  val w = width.toFloat()
+                  val h = height.toFloat()
+                  val size = min(w, h) - 64f
+                  val cx = w / 2f
+                  val cy = h / 2f + 12f
+                  val radius = size / 2f
+
+                  arcRect.set(cx - radius, cy - radius, cx + radius, cy + radius)
+
+                  // Background arc (240 degrees)
+                  canvas.drawArc(arcRect, 150f, 240f, false, trackPaint)
+
+                  // Active arc
+                  val frac = mapMbpsToFraction(displayMbps)
+                  val sweep = 240f * frac
+                  canvas.drawArc(arcRect, 150f, sweep, false, progressPaint)
+
+                  // Needle
+                  val angleRad = Math.toRadians((150f + sweep).toDouble())
+                  val innerR = radius * 0.62f
+                  val outerR = radius * 0.90f
+                  canvas.drawLine(
+                      cx + (cos(angleRad) * innerR).toFloat(),
+                      cy + (sin(angleRad) * innerR).toFloat(),
+                      cx + (cos(angleRad) * outerR).toFloat(),
+                      cy + (sin(angleRad) * outerR).toFloat(),
+                      needlePaint
+                  )
+
+                  // Center text
+                  valuePaint.textSize = size * 0.20f
+                  unitPaint.textSize = size * 0.07f
+                  phasePaint.textSize = size * 0.06f
+
+                  canvas.drawText(String.format("%.1f", displayMbps), cx, cy + 12f, valuePaint)
+                  canvas.drawText("Mbps", cx, cy + size * 0.11f, unitPaint)
+                  canvas.drawText(phaseText, cx, cy - size * 0.16f, phasePaint)
+              }
+          }
+          KT_EOF
+
+          cat << 'KT_EOF' > app/src/main/java/com/netpulse/speedmeter/SpeedTestEngine.kt
+          package com.netpulse.speedmeter
+
+          import android.os.SystemClock
+          import java.io.BufferedOutputStream
+          import java.net.HttpURLConnection
+          import java.net.URL
+          import java.util.concurrent.Executors
+          import java.util.concurrent.atomic.AtomicBoolean
+          import java.util.concurrent.atomic.AtomicLong
+          import kotlin.math.abs
+
+          data class SpeedResult(
+              val pingMs: Int,
+              val jitterMs: Int,
+              val downloadMbps: Float,
+              val uploadMbps: Float
+          )
+
+          class SpeedTestEngine {
+              private val running = AtomicBoolean(false)
+
+              fun stop() {
+                  running.set(false)
+              }
+
+              fun isRunning(): Boolean = running.get()
+
+              fun runTest(
+                  onPhase: (String, Float, String) -> Unit,
+                  onPing: (Int, Int) -> Unit,
+                  onComplete: (SpeedResult) -> Unit,
+                  onError: (String) -> Unit
+              ) {
+                  if (!running.compareAndSet(false, true)) return
+
+                  Thread {
+                      try {
+                          // 1. Ping & Jitter (8 probes)
+                          onPhase("TESTING PING...", 0f, "#38BDF8")
+                          val pings = mutableListOf<Long>()
+                          for (i in 0 until 8) {
+                              if (!running.get()) return@Thread
+                              val t0 = SystemClock.elapsedRealtime()
+                              val conn = (URL("https://speed.cloudflare.com/__down?bytes=0").openConnection() as HttpURLConnection).apply {
+                                  requestMethod = "GET"
+                                  connectTimeout = 4000
+                                  readTimeout = 4000
+                                  useCaches = false
+                              }
+                              conn.inputStream.use { it.read() }
+                              conn.disconnect()
+                              val dt = SystemClock.elapsedRealtime() - t0
+                              if (i > 0) pings.add(dt)
+                          }
+                          val sortedPings = pings.sorted()
+                          val medianPing = if (sortedPings.isNotEmpty()) sortedPings[sortedPings.size / 2].toInt() else 0
+                          var jitterSum = 0L
+                          for (i in 1 until pings.size) {
+                              jitterSum += abs(pings[i] - pings[i - 1])
+                          }
+                          val jitter = if (pings.size > 1) (jitterSum / (pings.size - 1)).toInt() else 0
+                          onPing(medianPing, jitter)
+
+                          // 2. Multi-Stream Download (4 threads, 7s window, discard 1.5s warmup)
+                          onPhase("DOWNLOADING...", 0f, "#22D3EE")
+                          val dlMbps = measureDownload { live ->
+                              onPhase("DOWNLOADING...", live, "#22D3EE")
+                          }
+
+                          if (!running.get()) return@Thread
+
+                          // 3. Multi-Stream Upload (2 threads, 5.5s window)
+                          onPhase("UPLOADING...", 0f, "#A855F7")
+                          val ulMbps = measureUpload { live ->
+                              onPhase("UPLOADING...", live, "#A855F7")
+                          }
+
+                          if (!running.get()) return@Thread
+                          onComplete(SpeedResult(medianPing, jitter, dlMbps, ulMbps))
+                      } catch (e: Exception) {
+                          if (running.get()) {
+                              onError(e.message ?: "Network error during speed test")
+                          }
+                      } finally {
+                          running.set(false)
+                      }
+                  }.start()
+              }
+
+              private fun measureDownload(onLive: (Float) -> Unit): Float {
+                  val totalBytes = AtomicLong(0L)
+                  val start = SystemClock.elapsedRealtime()
+                  val warmupMs = 1500L
+                  val durationMs = 7000L
+                  val pool = Executors.newFixedThreadPool(4)
+                  val active = AtomicBoolean(true)
+
+                  repeat(4) {
+                      pool.execute {
+                          val buf = ByteArray(32768)
+                          while (active.get() && running.get()) {
+                              try {
+                                  val conn = (URL("https://speed.cloudflare.com/__down?bytes=20000000").openConnection() as HttpURLConnection).apply {
+                                      connectTimeout = 5000
+                                      readTimeout = 5000
+                                      useCaches = false
+                                  }
+                                  conn.inputStream.use { input ->
+                                      while (active.get() && running.get()) {
+                                          val n = input.read(buf)
+                                          if (n <= 0) break
+                                          if (SystemClock.elapsedRealtime() - start >= warmupMs) {
+                                              totalBytes.addAndGet(n.toLong())
+                                          }
+                                      }
+                                  }
+                                  conn.disconnect()
+                              } catch (_: Exception) {
+                                  break
+                              }
+                          }
+                      }
+                  }
+
+                  var lastMbps = 0f
+                  while (running.get() && SystemClock.elapsedRealtime() - start < durationMs) {
+                      Thread.sleep(200)
+                      val elapsedAfterWarmup = SystemClock.elapsedRealtime() - start - warmupMs
+                      if (elapsedAfterWarmup > 250) {
+                          lastMbps = (totalBytes.get() * 8f) / (elapsedAfterWarmup / 1000f) / 1_000_000f
+                          onLive(lastMbps)
+                      }
+                  }
+                  active.set(false)
+                  pool.shutdownNow()
+                  return lastMbps
+              }
+
+              private fun measureUpload(onLive: (Float) -> Unit): Float {
+                  val totalBytes = AtomicLong(0L)
+                  val start = SystemClock.elapsedRealtime()
+                  val warmupMs = 1000L
+                  val durationMs = 5500L
+                  val pool = Executors.newFixedThreadPool(2)
+                  val active = AtomicBoolean(true)
+                  val chunk = ByteArray(65536) { 0x5A }
+
+                  repeat(2) {
+                      pool.execute {
+                          while (active.get() && running.get()) {
+                              try {
+                                  val conn = (URL("https://speed.cloudflare.com/__up").openConnection() as HttpURLConnection).apply {
+                                      requestMethod = "POST"
+                                      doOutput = true
+                                      setChunkedStreamingMode(65536)
+                                      connectTimeout = 5000
+                                      readTimeout = 5000
+                                      setRequestProperty("Content-Type", "application/octet-stream")
+                                  }
+                                  BufferedOutputStream(conn.outputStream).use { out ->
+                                      for (i in 0 until 24) {
+                                          if (!active.get() || !running.get()) break
+                                          out.write(chunk)
+                                          if (SystemClock.elapsedRealtime() - start >= warmupMs) {
+                                              totalBytes.addAndGet(chunk.size.toLong())
+                                          }
+                                      }
+                                      out.flush()
+                                  }
+                                  try { conn.inputStream.use { it.read() } } catch (_: Exception) {}
+                                  conn.disconnect()
+                              } catch (_: Exception) {
+                                  break
+                              }
+                          }
+                      }
+                  }
+
+                  var lastMbps = 0f
+                  while (running.get() && SystemClock.elapsedRealtime() - start < durationMs) {
+                      Thread.sleep(200)
+                      val elapsedAfterWarmup = SystemClock.elapsedRealtime() - start - warmupMs
+                      if (elapsedAfterWarmup > 250) {
+                          lastMbps = (totalBytes.get() * 8f) / (elapsedAfterWarmup / 1000f) / 1_000_000f
+                          onLive(lastMbps)
+                      }
+                  }
+                  active.set(false)
+                  pool.shutdownNow()
+                  return lastMbps
+              }
+          }
+          KT_EOF
+
+          cat << 'KT_EOF' > app/src/main/java/com/netpulse/speedmeter/SpeedMonitorService.kt
+          package com.netpulse.speedmeter
+
+          import android.app.*
+          import android.content.Context
+          import android.content.Intent
+          import android.graphics.*
+          import android.net.TrafficStats
+          import android.os.Build
+          import android.os.Handler
+          import android.os.IBinder
+          import android.os.Looper
+          import androidx.core.app.NotificationCompat
+          import androidx.core.graphics.drawable.IconCompat
+
+          class SpeedMonitorService : Service() {
+
+              companion object {
+                  const val CHANNEL_ID = "netpulse_live_speed"
+                  const val NOTIF_ID = 1001
+                  @Volatile var isActive = false
+              }
+
+              private val handler = Handler(Looper.getMainLooper())
+              private var lastRx = 0L
+              private var lastTx = 0L
+
+              private val ticker = object : Runnable {
+                  override fun run() {
+                      val rx = TrafficStats.getTotalRxBytes().coerceAtLeast(0L)
+                      val tx = TrafficStats.getTotalTxBytes().coerceAtLeast(0L)
+                      val dlBytes = (rx - lastRx).coerceAtLeast(0L)
+                      val ulBytes = (tx - lastTx).coerceAtLeast(0L)
+                      lastRx = rx
+                      lastTx = tx
+
+                      val totalBytes = dlBytes + ulBytes
+                      val notif = buildNotification(totalBytes, dlBytes, ulBytes)
+                      val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                      nm.notify(NOTIF_ID, notif)
+                      handler.postDelayed(this, 1000L)
+                  }
+              }
+
+              override fun onCreate() {
+                  super.onCreate()
+                  createChannel()
+                  lastRx = TrafficStats.getTotalRxBytes().coerceAtLeast(0L)
+                  lastTx = TrafficStats.getTotalTxBytes().coerceAtLeast(0L)
+              }
+
+              override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+                  isActive = true
+                  startForeground(NOTIF_ID, buildNotification(0L, 0L, 0L))
+                  handler.removeCallbacks(ticker)
+                  handler.postDelayed(ticker, 1000L)
+                  return START_STICKY
+              }
+
+              override fun onDestroy() {
+                  isActive = false
+                  handler.removeCallbacks(ticker)
+                  super.onDestroy()
+              }
+
+              override fun onBind(intent: Intent?): IBinder? = null
+
+              private fun createChannel() {
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                      val ch = NotificationChannel(
+                          CHANNEL_ID,
+                          "Live Internet Speed Meter",
+                          NotificationManager.IMPORTANCE_LOW
+                      ).apply {
+                          setShowBadge(false)
+                      }
+                      val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                      nm.createNotificationChannel(ch)
+                  }
+              }
+
+              private fun formatRate(bytesPerSec: Long): Pair<String, String> {
+                  return when {
+                      bytesPerSec >= 1_048_576L -> {
+                          val mb = bytesPerSec / 1_048_576.0
+                          Pair(String.format("%.1f", mb), "MB/s")
+                      }
+                      bytesPerSec >= 1024L -> {
+                          val kb = bytesPerSec / 1024L
+                          Pair(kb.toString(), "KB/s")
+                      }
+                      else -> Pair(bytesPerSec.toString(), "B/s")
+                  }
+              }
+
+              private fun createSpeedIcon(num: String, unit: String): IconCompat {
+                  val bmp = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+                  val c = Canvas(bmp)
+                  val pNum = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                      color = Color.WHITE
+                      textAlign = Paint.Align.CENTER
+                      typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                      textSize = if (num.length >= 4) 38f else 48f
+                  }
+                  val pUnit = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                      color = Color.WHITE
+                      textAlign = Paint.Align.CENTER
+                      typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                      textSize = 26f
+                  }
+                  c.drawText(num, 48f, 52f, pNum)
+                  c.drawText(unit, 48f, 84f, pUnit)
+                  return IconCompat.createWithBitmap(bmp)
+              }
+
+              private fun buildNotification(total: Long, dl: Long, ul: Long): Notification {
+                  val (num, unit) = formatRate(total)
+                  val (dlNum, dlUnit) = formatRate(dl)
+                  val (ulNum, ulUnit) = formatRate(ul)
+
+                  val openIntent = PendingIntent.getActivity(
+                      this,
+                      0,
+                      Intent(this, MainActivity::class.java),
+                      PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                  )
+
+                  return NotificationCompat.Builder(this, CHANNEL_ID)
+                      .setSmallIcon(createSpeedIcon(num, unit))
+                      .setContentTitle("Live Speed: $num $unit")
+                      .setContentText("↓ $dlNum $dlUnit   •   ↑ $ulNum $ulUnit")
+                      .setOngoing(true)
+                      .setOnlyAlertOnce(true)
+                      .setSilent(true)
+                      .setContentIntent(openIntent)
+                      .build()
+              }
+          }
+          KT_EOF
+
+          cat << 'KT_EOF' > app/src/main/java/com/netpulse/speedmeter/MainActivity.kt
+          package com.netpulse.speedmeter
+
+          import android.Manifest
+          import android.content.Context
+          import android.content.Intent
+          import android.content.pm.PackageManager
+          import android.graphics.Color
+          import android.graphics.Typeface
+          import android.graphics.drawable.GradientDrawable
+          import android.net.ConnectivityManager
+          import android.net.NetworkCapabilities
+          import android.os.Build
+          import android.os.Bundle
+          import android.view.Gravity
+          import android.widget.*
+          import androidx.appcompat.app.AppCompatActivity
+          import androidx.core.app.ActivityCompat
+          import androidx.core.content.ContextCompat
+          import org.json.JSONArray
+          import org.json.JSONObject
+          import java.text.SimpleDateFormat
+          import java.util.*
+
+          class MainActivity : AppCompatActivity() {
+
+              private lateinit var gauge: SpeedometerView
+              private lateinit var networkBadge: TextView
+              private lateinit var pingVal: TextView
+              private lateinit var jitterVal: TextView
+              private lateinit var dlVal: TextView
+              private lateinit var ulVal: TextView
+              private lateinit var readinessText: TextView
+              private lateinit var startBtn: Button
+              private lateinit var monitorBtn: Button
+              private lateinit var historyContainer: LinearLayout
+
+              private val engine = SpeedTestEngine()
+
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+
+                  val rootScroll = ScrollView(this).apply {
+                      setBackgroundColor(Color.parseColor("#070D19"))
+                      isFillViewport = true
+                  }
+
+                  val root = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      setPadding(dp(20), dp(24), dp(20), dp(28))
+                  }
+
+                  // Header
+                  val title = TextView(this).apply {
+                      text = "NetPulse SpeedMeter"
+                      textSize = 24f
+                      setTextColor(Color.WHITE)
+                      typeface = Typeface.DEFAULT_BOLD
+                  }
+                  val subtitle = TextView(this).apply {
+                      text = "100% Native 5G, Wi-Fi & Gaming Ping Analyzer"
+                      textSize = 13f
+                      setTextColor(Color.parseColor("#94A3B8"))
+                  }
+                  networkBadge = TextView(this).apply {
+                      text = "Network: ${detectNetworkType()}"
+                      textSize = 12f
+                      setTextColor(Color.parseColor("#38BDF8"))
+                      setPadding(dp(12), dp(6), dp(12), dp(6))
+                      background = roundedBg("#0F172A", "#1E3A5F", 16)
+                      layoutParams = LinearLayout.LayoutParams(
+                          LinearLayout.LayoutParams.WRAP_CONTENT,
+                          LinearLayout.LayoutParams.WRAP_CONTENT
+                      ).apply { topMargin = dp(10) }
+                  }
+
+                  root.addView(title)
+                  root.addView(subtitle)
+                  root.addView(networkBadge)
+
+                  // Gauge
+                  gauge = SpeedometerView(this).apply {
+                      layoutParams = LinearLayout.LayoutParams(
+                          LinearLayout.LayoutParams.MATCH_PARENT,
+                          dp(250)
+                      ).apply { topMargin = dp(12) }
+                  }
+                  root.addView(gauge)
+
+                  // Start Test Button
+                  startBtn = Button(this).apply {
+                      text = "START SPEED TEST"
+                      textSize = 15f
+                      setTextColor(Color.parseColor("#04121E"))
+                      typeface = Typeface.DEFAULT_BOLD
+                      background = roundedBg("#22D3EE", "#22D3EE", 20)
+                      layoutParams = LinearLayout.LayoutParams(
+                          LinearLayout.LayoutParams.MATCH_PARENT,
+                          dp(52)
+                      ).apply { topMargin = dp(6) }
+                      setOnClickListener { toggleSpeedTest() }
+                  }
+                  root.addView(startBtn)
+
+                  // 4 Metric Cards (2x2 Grid)
+                  val row1 = LinearLayout(this).apply {
+                      orientation = LinearLayout.HORIZONTAL
+                      layoutParams = LinearLayout.LayoutParams(
+                          LinearLayout.LayoutParams.MATCH_PARENT,
+                          LinearLayout.LayoutParams.WRAP_CONTENT
+                      ).apply { topMargin = dp(18) }
+                  }
+                  val (dlCard, dlTxt) = metricCard("DOWNLOAD", "-- Mbps", "#22D3EE")
+                  val (ulCard, ulTxt) = metricCard("UPLOAD", "-- Mbps", "#A855F7")
+                  dlVal = dlTxt
+                  ulVal = ulTxt
+                  row1.addView(dlCard)
+                  row1.addView(spaceView(dp(10)))
+                  row1.addView(ulCard)
+                  root.addView(row1)
+
+                  val row2 = LinearLayout(this).apply {
+                      orientation = LinearLayout.HORIZONTAL
+                      layoutParams = LinearLayout.LayoutParams(
+                          LinearLayout.LayoutParams.MATCH_PARENT,
+                          LinearLayout.LayoutParams.WRAP_CONTENT
+                      ).apply { topMargin = dp(10) }
+                  }
+                  val (pingCard, pingTxt) = metricCard("PING", "-- ms", "#38BDF8")
+                  val (jitCard, jitTxt) = metricCard("JITTER", "-- ms", "#34D399")
+                  pingVal = pingTxt
+                  jitterVal = jitTxt
+                  row2.addView(pingCard)
+                  row2.addView(spaceView(dp(10)))
+                  row2.addView(jitCard)
+                  root.addView(row2)
+
+                  // Readiness Card
+                  readinessText = TextView(this).apply {
+                      text = "Run a speed test to check BGMI / Free Fire Ping & 4K Streaming readiness."
+                      textSize = 13f
+                      setTextColor(Color.parseColor("#CBD5E1"))
+                      setPadding(dp(14), dp(14), dp(14), dp(14))
+                      background = roundedBg("#0F172A", "#1E293B", 16)
+                      layoutParams = LinearLayout.LayoutParams(
+                          LinearLayout.LayoutParams.MATCH_PARENT,
+                          LinearLayout.LayoutParams.WRAP_CONTENT
+                      ).apply { topMargin = dp(14) }
+                  }
+                  root.addView(readinessText)
+
+                  // Live Status-Bar Speed Meter Toggle
+                  monitorBtn = Button(this).apply {
+                      textSize = 13f
+                      setTextColor(Color.WHITE)
+                      typeface = Typeface.DEFAULT_BOLD
+                      layoutParams = LinearLayout.LayoutParams(
+                          LinearLayout.LayoutParams.MATCH_PARENT,
+                          dp(48)
+                      ).apply { topMargin = dp(14) }
+                      setOnClickListener { toggleLiveMonitor() }
+                  }
+                  refreshMonitorBtn()
+                  root.addView(monitorBtn)
+
+                  // Recent History Section
+                  val histTitle = TextView(this).apply {
+                      text = "Recent Speed Tests"
+                      textSize = 15f
+                      setTextColor(Color.WHITE)
+                      typeface = Typeface.DEFAULT_BOLD
+                      layoutParams = LinearLayout.LayoutParams(
+                          LinearLayout.LayoutParams.MATCH_PARENT,
+                          LinearLayout.LayoutParams.WRAP_CONTENT
+                      ).apply { topMargin = dp(20); bottomMargin = dp(8) }
+                  }
+                  root.addView(histTitle)
+
+                  historyContainer = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                  }
+                  root.addView(historyContainer)
+                  renderHistory()
+
+                  rootScroll.addView(root)
+                  setContentView(rootScroll)
+              }
+
+              private fun toggleSpeedTest() {
+                  if (engine.isRunning()) {
+                      engine.stop()
+                      startBtn.text = "START SPEED TEST"
+                      gauge.updateGauge(0f, "STOPPED", "#F59E0B")
+                      return
+                  }
+                  networkBadge.text = "Network: ${detectNetworkType()}"
+                  pingVal.text = "-- ms"
+                  jitterVal.text = "-- ms"
+                  dlVal.text = "-- Mbps"
+                  ulVal.text = "-- Mbps"
+                  startBtn.text = "STOP TEST"
+
+                  engine.runTest(
+                      onPhase = { phase, mbps, color ->
+                          runOnUiThread {
+                              gauge.updateGauge(mbps, phase, color)
+                              if (phase.startsWith("DOWN")) dlVal.text = String.format("%.1f Mbps", mbps)
+                              if (phase.startsWith("UP")) ulVal.text = String.format("%.1f Mbps", mbps)
+                          }
+                      },
+                      onPing = { ping, jitter ->
+                          runOnUiThread {
+                              pingVal.text = "$ping ms"
+                              jitterVal.text = "$jitter ms"
+                          }
+                      },
+                      onComplete = { res ->
+                          runOnUiThread {
+                              gauge.updateGauge(res.downloadMbps, "COMPLETE", "#34D399")
+                              dlVal.text = String.format("%.1f Mbps", res.downloadMbps)
+                              ulVal.text = String.format("%.1f Mbps", res.uploadMbps)
+                              pingVal.text = "${res.pingMs} ms"
+                              jitterVal.text = "${res.jitterMs} ms"
+                              startBtn.text = "RUN AGAIN"
+
+                              val gaming = when {
+                                  res.pingMs <= 40 && res.jitterMs <= 12 -> "Great (Pro Gaming)"
+                                  res.pingMs <= 75 -> "Good"
+                                  else -> "High Ping"
+                              }
+                              val stream = if (res.downloadMbps >= 25f) "4K Ultra HD Ready" else if (res.downloadMbps >= 10f) "1080p HD Ready" else "SD / Basic"
+                              readinessText.text = "Gaming (BGMI / Free Fire): $gaming\nStreaming: $stream"
+                              saveHistory(res)
+                              renderHistory()
+                          }
+                      },
+                      onError = { err ->
+                          runOnUiThread {
+                              gauge.updateGauge(0f, "ERROR", "#EF4444")
+                              startBtn.text = "TRY AGAIN"
+                              Toast.makeText(this, "Test failed: $err", Toast.LENGTH_LONG).show()
+                          }
+                      }
+                  )
+              }
+
+              private fun toggleLiveMonitor() {
+                  if (SpeedMonitorService.isActive) {
+                      stopService(Intent(this, SpeedMonitorService::class.java))
+                      SpeedMonitorService.isActive = false
+                      refreshMonitorBtn()
+                      return
+                  }
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                      ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                  ) {
+                      ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 200)
+                      return
+                  }
+                  val svc = Intent(this, SpeedMonitorService::class.java)
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                      startForegroundService(svc)
+                  } else {
+                      startService(svc)
+                  }
+                  SpeedMonitorService.isActive = true
+                  refreshMonitorBtn()
+              }
+
+              private fun refreshMonitorBtn() {
+                  if (SpeedMonitorService.isActive) {
+                      monitorBtn.text = "STOP LIVE STATUS-BAR SPEED METER"
+                      monitorBtn.background = roundedBg("#7F1D1D", "#EF4444", 16)
+                  } else {
+                      monitorBtn.text = "ENABLE LIVE STATUS-BAR SPEED METER"
+                      monitorBtn.background = roundedBg("#0F2942", "#38BDF8", 16)
+                  }
+              }
+
+              private fun detectNetworkType(): String {
+                  val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+                  val net = cm.activeNetwork ?: return "Offline"
+                  val caps = cm.getNetworkCapabilities(net) ?: return "Unknown"
+                  return when {
+                      caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
+                      caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "Mobile 5G / 4G"
+                      caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "Ethernet"
+                      else -> "Connected"
+                  }
+              }
+
+              private fun saveHistory(res: SpeedResult) {
+                  val prefs = getSharedPreferences("netpulse_history", Context.MODE_PRIVATE)
+                  val arr = JSONArray(prefs.getString("items", "[]"))
+                  val obj = JSONObject().apply {
+                      put("time", SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()).format(Date()))
+                      put("net", detectNetworkType())
+                      put("dl", String.format("%.1f", res.downloadMbps))
+                      put("ul", String.format("%.1f", res.uploadMbps))
+                      put("ping", res.pingMs)
+                  }
+                  val next = JSONArray()
+                  next.put(obj)
+                  for (i in 0 until minOf(arr.length(), 9)) {
+                      next.put(arr.getJSONObject(i))
+                  }
+                  prefs.edit().putString("items", next.toString()).apply()
+              }
+
+              private fun renderHistory() {
+                  historyContainer.removeAllViews()
+                  val prefs = getSharedPreferences("netpulse_history", Context.MODE_PRIVATE)
+                  val arr = JSONArray(prefs.getString("items", "[]"))
+                  if (arr.length() == 0) {
+                      val empty = TextView(this).apply {
+                          text = "No tests yet. Tap Start Speed Test above."
+                          textSize = 12f
+                          setTextColor(Color.parseColor("#64748B"))
+                      }
+                      historyContainer.addView(empty)
+                      return
+                  }
+                  for (i in 0 until arr.length()) {
+                      val it = arr.getJSONObject(i)
+                      val itemView = TextView(this).apply {
+                          text = "${it.getString("time")} (${it.getString("net")})\n↓ ${it.getString("dl")} Mbps  •  ↑ ${it.getString("ul")} Mbps  •  Ping ${it.getInt("ping")} ms"
+                          textSize = 12.5f
+                          setTextColor(Color.parseColor("#E2E8F0"))
+                          setPadding(dp(12), dp(10), dp(12), dp(10))
+                          background = roundedBg("#0F172A", "#1E293B", 12)
+                          layoutParams = LinearLayout.LayoutParams(
+                              LinearLayout.LayoutParams.MATCH_PARENT,
+                              LinearLayout.LayoutParams.WRAP_CONTENT
+                          ).apply { bottomMargin = dp(8) }
+                      }
+                      historyContainer.addView(itemView)
+                  }
+              }
+
+              private fun metricCard(label: String, initial: String, accent: String): Pair<LinearLayout, TextView> {
+                  val card = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      setPadding(dp(14), dp(12), dp(14), dp(12))
+                      background = roundedBg("#0F172A", "#1E293B", 16)
+                      layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                  }
+                  val lbl = TextView(this).apply {
+                      text = label
+                      textSize = 11f
+                      setTextColor(Color.parseColor(accent))
+                      typeface = Typeface.DEFAULT_BOLD
+                  }
+                  val value = TextView(this).apply {
+                      text = initial
+                      textSize = 18f
+                      setTextColor(Color.WHITE)
+                      typeface = Typeface.DEFAULT_BOLD
+                      layoutParams = LinearLayout.LayoutParams(
+                          LinearLayout.LayoutParams.WRAP_CONTENT,
+                          LinearLayout.LayoutParams.WRAP_CONTENT
+                      ).apply { topMargin = dp(4) }
+                  }
+                  card.addView(lbl)
+                  card.addView(value)
+                  return Pair(card, value)
+              }
+
+              private fun roundedBg(fillHex: String, strokeHex: String, radiusDp: Int): GradientDrawable {
+                  return GradientDrawable().apply {
+                      setColor(Color.parseColor(fillHex))
+                      setStroke(dp(1), Color.parseColor(strokeHex))
+                      cornerRadius = dp(radiusDp).toFloat()
+                  }
+              }
+
+              private fun spaceView(w: Int) = Space(this).apply {
+                  layoutParams = LinearLayout.LayoutParams(w, 1)
+              }
+
+              private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+          }
+          KT_EOF
+
+      - name: Generate Release Signing Keystore
+        run: |
+          keytool -genkeypair -v \
+            -keystore app/netpulse-native-release.jks \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -alias netpulse_native \
+            -storepass "NetPulse2026!" \
+            -keypass "NetPulse2026!" \
+            -dname "CN=Navneet Kumar, OU=NetPulse, O=NetPulse, L=Patna, S=Bihar, C=IN"
+
+      - name: Build Signed Release APK
+        run: gradle assembleRelease --no-daemon
+
+      - name: Rename Release APK
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk NetPulse-SpeedMeter-v1.0.0.apk
+          ls -lh NetPulse-SpeedMeter-v1.0.0.apk
+
+      - name: Upload Signed APK & Keystore Backup Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NetPulse-Native-Uptodown-v1.0.0
+          path: |
+            NetPulse-SpeedMeter-v1.0.0.apk
+            app/netpulse-native-release.jks
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          name: NetPulse SpeedMeter v1.0.0 (Pure Native Android)
+          body: "100% Pure Native Kotlin Internet Speed Test & Live Status-Bar Speed Meter (Zero WebView, Target SDK 35)."
+          files: NetPulse-SpeedMeter-v1.0.0.apk
