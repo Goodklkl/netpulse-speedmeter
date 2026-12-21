@@ -1,4 +1,4 @@
-name: Build NetPulse Pure Native APK v1.3.0 (Theme + 8 Languages + Live Ping)
+name: Build NetPulse Pure Native APK v1.3.1 (Theme + 8 Languages + Live Ping)
 
 on:
   push:
@@ -25,7 +25,7 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Generate Pure Native Kotlin Android Project (v1.3.0 Complete)
+      - name: Generate Pure Native Kotlin Android Project (v1.3.1 Complete)
         run: |
           mkdir -p app/src/main/java/com/netpulse/speedmeter
           mkdir -p app/src/main/res/values
@@ -79,8 +79,8 @@ jobs:
                   applicationId = "com.netpulse.speedmeter"
                   minSdk = 24
                   targetSdk = 35
-                  versionCode = 4
-                  versionName = "1.3.0"
+                  versionCode = 5
+                  versionName = "1.3.1"
               }
 
               signingConfigs {
@@ -1153,24 +1153,50 @@ jobs:
 
               fun fetchMeta(onMeta: (NetworkMeta) -> Unit) {
                   Thread {
+                      // Primary: Cloudflare speed meta
                       try {
                           val req = Request.Builder()
                               .url("https://speed.cloudflare.com/meta")
-                              .header("Accept-Encoding", "identity")
+                              .header("User-Agent", "Mozilla/5.0 (Linux; Android 15) NetPulse/1.3")
+                              .header("Accept", "application/json")
                               .build()
                           client.newCall(req).execute().use { resp ->
-                              val body = resp.body?.string() ?: return@Thread
-                              val json = JSONObject(body)
-                              val ip = json.optString("clientIp", "Unknown")
-                              val isp = json.optString("asOrganization", "Unknown ISP")
-                              val city = json.optString("city", "")
-                              val region = json.optString("region", "")
-                              val colo = json.optString("colo", "CF")
-                              onMeta(NetworkMeta(ip, isp, city, region, colo))
+                              val body = resp.body?.string()
+                              if (resp.isSuccessful && !body.isNullOrBlank()) {
+                                  val json = JSONObject(body)
+                                  val ip = json.optString("clientIp", "").ifBlank { json.optString("ip", "") }
+                                  val isp = json.optString("asOrganization", "").ifBlank { json.optString("isp", "") }
+                                  val city = json.optString("city", "")
+                                  val region = json.optString("region", "")
+                                  val colo = json.optString("colo", "CF")
+                                  if (ip.isNotBlank() && isp.isNotBlank()) {
+                                      onMeta(NetworkMeta(ip, isp, city, region, colo))
+                                      return@Thread
+                                  }
+                              }
                           }
-                      } catch (_: Exception) {
-                          // Ignore offline errors
-                      }
+                      } catch (_: Exception) {}
+
+                      // Fallback: ipwho.is (free, no key, reliable ISP + IP + City)
+                      try {
+                          val req = Request.Builder()
+                              .url("https://ipwho.is/")
+                              .header("User-Agent", "Mozilla/5.0 (Linux; Android 15) NetPulse/1.3")
+                              .build()
+                          client.newCall(req).execute().use { resp ->
+                              val body = resp.body?.string()
+                              if (resp.isSuccessful && !body.isNullOrBlank()) {
+                                  val json = JSONObject(body)
+                                  val ip = json.optString("ip", "Detected")
+                                  val conn = json.optJSONObject("connection")
+                                  val isp = conn?.optString("isp", "")?.ifBlank { conn.optString("org", "") }
+                                      ?: "Mobile / Broadband"
+                                  val city = json.optString("city", "")
+                                  val region = json.optString("region", "")
+                                  onMeta(NetworkMeta(ip, isp, city, region, "IN"))
+                              }
+                          }
+                      } catch (_: Exception) {}
                   }.start()
               }
 
@@ -1821,6 +1847,8 @@ jobs:
           import androidx.appcompat.app.AppCompatActivity
           import androidx.core.app.ActivityCompat
           import androidx.core.content.ContextCompat
+          import androidx.core.view.ViewCompat
+          import androidx.core.view.WindowInsetsCompat
           import org.json.JSONArray
           import org.json.JSONObject
           import java.text.SimpleDateFormat
@@ -1985,7 +2013,14 @@ jobs:
                   }
                   val root = LinearLayout(this).apply {
                       orientation = LinearLayout.VERTICAL
-                      setPadding(dp(16), dp(12), dp(16), dp(28))
+                      setPadding(dp(16), dp(42), dp(16), dp(32))
+                  }
+                  ViewCompat.setOnApplyWindowInsetsListener(scroll) { _, windowInsets ->
+                      val bars = windowInsets.getInsets(
+                          WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+                      )
+                      root.setPadding(dp(16), bars.top + dp(12), dp(16), bars.bottom + dp(28))
+                      windowInsets
                   }
                   scroll.addView(root)
 
@@ -2029,7 +2064,8 @@ jobs:
 
                   btnLang = Button(this).apply {
                       text = "🌐 ${langCode.uppercase()}"
-                      textSize = 11f
+                      isAllCaps = false
+                      textSize = 11.5f
                       setTextColor(Color.parseColor(textPrimary()))
                       background = pillBg(cardFill(), cardStroke(), 18)
                       setPadding(dp(8), dp(2), dp(8), dp(2))
@@ -2042,7 +2078,8 @@ jobs:
 
                   btnUnit = Button(this).apply {
                       text = if (useMBps) "MB/s" else "Mbps"
-                      textSize = 11f
+                      isAllCaps = false
+                      textSize = 11.5f
                       setTextColor(Color.parseColor(accentCyan()))
                       background = pillBg(cardFill(), accentCyan(), 18)
                       setPadding(dp(8), dp(2), dp(8), dp(2))
@@ -2870,34 +2907,44 @@ jobs:
 
       - name: Generate Release Signing Keystore
         run: |
-          keytool -genkeypair -v \
-            -keystore app/netpulse-native-release.jks \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -alias netpulse_native \
-            -storepass "NetPulse2026!" \
-            -keypass "NetPulse2026!" \
-            -dname "CN=Navneet Kumar, OU=NetPulse, O=NetPulse, L=Patna, S=Bihar, C=IN"
+          if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > app/netpulse-native-release.jks
+            echo "Loaded permanent keystore from GitHub Secrets."
+          else
+            keytool -genkeypair -v \
+              -keystore app/netpulse-native-release.jks \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -alias netpulse_native \
+              -storepass "NetPulse2026!" \
+              -keypass "NetPulse2026!" \
+              -dname "CN=Navneet Kumar, OU=NetPulse, O=NetPulse, L=Patna, S=Bihar, C=IN"
+            echo "Generated new release keystore."
+          fi
 
       - name: Build Signed Release APK
         run: gradle assembleRelease --no-daemon
 
       - name: Rename Release APK
-        run: cp app/build/outputs/apk/release/app-release.apk NetPulse-SpeedMeter-v1.3.0.apk
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk NetPulse-SpeedMeter-v1.3.1.apk
+          cp app/build/outputs/apk/release/app-release.apk NetPulse-SpeedMeter.apk
 
       - name: Upload Signed APK & Keystore Backup Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: NetPulse-Native-Uptodown-v1.3.0
+          name: NetPulse-Native-Uptodown-v1.3.1
           path: |
-            NetPulse-SpeedMeter-v1.3.0.apk
+            NetPulse-SpeedMeter-v1.3.1.apk
             app/netpulse-native-release.jks
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.3.0
-          name: NetPulse SpeedMeter v1.3.0 (Complete Native - Theme, 8 Languages & Live Ping)
-          files: NetPulse-SpeedMeter-v1.3.0.apk
+          tag_name: v1.3.1
+          name: NetPulse SpeedMeter v1.3.1 (Complete Native - Theme, 8 Languages & Live Ping)
+          files: |
+            NetPulse-SpeedMeter-v1.3.1.apk
+            NetPulse-SpeedMeter.apk
           body: |
             100% Pure Native Kotlin Android APK (Zero WebView, Target SDK 35) with:
             - Dark & Light Theme toggle
