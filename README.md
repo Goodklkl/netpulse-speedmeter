@@ -1,30 +1,34 @@
-# NetPulse — Free Internet Speed Test, Gaming Ping & Bufferbloat Analyzer
+# NetPulse SpeedMeter — Pure Native Android Internet Speed Test
 
-**NetPulse** is a fast, privacy-first, 100% free and ad-free internet speed test web app hosted on Cloudflare edge, built for **Wi-Fi, 4G, 5G, JioFiber, Airtel Xstream, Vi, and BSNL** users in India and worldwide.
+Fast, lightweight (~5 MB), 100% free and ad-free **Internet Speed Test, Live Ping Monitor, Bufferbloat Analyzer & 30-Day Data Usage Tracker** built natively in **Kotlin** for Android (Zero WebView, Zero Ads, Zero Login).
 
-- **Try Live Now:** https://netpulse-speedtest.yadavjkr38.workers.dev/
-- **Android App (Pure Native Kotlin APK):** https://github.com/Goodklkl/netpulse-speedmeter/releases/latest/download/NetPulse-SpeedMeter.apk
-- **Windows App (Portable EXE):** https://github.com/Goodklkl/netpulse-windows/releases/latest
+- **Live Web Speed Test:** https://netpulse-speedtest.yadavjkr38.workers.dev/
+- **Direct Latest Android APK (`v1.3.1`):** https://github.com/Goodklkl/netpulse-speedmeter/releases/latest/download/NetPulse-SpeedMeter.apk
 - **Privacy Policy:** https://netpulse-speedtest.yadavjkr38.workers.dev/privacy-policy.html
 - **Terms of Service:** https://netpulse-speedtest.yadavjkr38.workers.dev/terms.html
 
-## Dedicated Speed & Gaming Ping Tools
+## Key Features
 
-- [Internet Speed Test (Home)](https://netpulse-speedtest.yadavjkr38.workers.dev/)
+- **Pure Native Kotlin Engine:** OkHttp 4.12 HTTP/2 multi-stream download & upload testing with real-time throughput curves.
+- **One-Tap Metrics:** Download speed, Upload speed, Ping latency, Jitter, and Bufferbloat Grade (A+ to F).
+- **Mbps / MB/s Toggle:** Instant unit switching anytime.
+- **Live Ping Monitor:** Continuous real-time latency monitor for BGMI, Free Fire, video calls, and streaming.
+- **Live Status-Bar Speed Meter:** Real-time KB/s & MB/s speed indicator in the status bar.
+- **30-Day Data Usage Table:** Daily mobile and Wi-Fi usage breakdown right inside the app.
+- **Multi-Language & Theme Support:** English, Hindi, Tamil, Telugu, Kannada, Malayalam, Bengali, Marathi + Dark/Light themes.
+- **Privacy-First:** No login, no ads, no third-party ad trackers.
+
+## Free Online Speed & Gaming Ping Tools (India)
+
+- [NetPulse Free Internet Speed Test](https://netpulse-speedtest.yadavjkr38.workers.dev/)
 - [Jio 5G Speed Test](https://netpulse-speedtest.yadavjkr38.workers.dev/jio-5g-speed-test.html)
 - [Airtel 5G Speed Test](https://netpulse-speedtest.yadavjkr38.workers.dev/airtel-5g-speed-test.html)
 - [Vi 5G Speed Test](https://netpulse-speedtest.yadavjkr38.workers.dev/vi-5g-speed-test.html)
 - [BSNL 4G Speed Test](https://netpulse-speedtest.yadavjkr38.workers.dev/bsnl-4g-speed-test.html)
-- [JioFiber Broadband Speed Test](https://netpulse-speedtest.yadavjkr38.workers.dev/jiofiber-speed-test.html)
+- [JioFiber Speed Test](https://netpulse-speedtest.yadavjkr38.workers.dev/jiofiber-speed-test.html)
 - [BGMI Ping Test](https://netpulse-speedtest.yadavjkr38.workers.dev/bgmi-ping-test.html)
 - [Free Fire Ping Test](https://netpulse-speedtest.yadavjkr38.workers.dev/free-fire-ping-test.html)
-- [Bufferbloat & Loaded Latency Test](https://netpulse-speedtest.yadavjkr38.workers.dev/bufferbloat-test.html)
-
-## Why NetPulse?
-
-- **Instant Load & Zero Ads:** Lightweight static edge architecture on Cloudflare Workers.
-- **No Account Required:** 100% anonymous tests with zero personal data collection.
-- **Cross-Platform:** Available on Web, Pure Native Android (`NetPulse SpeedMeter`), and Windows.
+- [Bufferbloat Test](https://netpulse-speedtest.yadavjkr38.workers.dev/bufferbloat-test.html)
 
 ## Developer & Support
 
