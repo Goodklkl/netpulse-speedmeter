@@ -1,4 +1,4 @@
-name: Build NetPulse Pure Native APK v1.3.1 (Theme + 8 Languages + Live Ping)
+name: Build NetPulse Pure Native APK v1.3.2 (Unique Package ID + Theme + 8 Languages + Live Ping)
 
 on:
   push:
@@ -25,7 +25,7 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Generate Pure Native Kotlin Android Project (v1.3.1 Complete)
+      - name: Generate Pure Native Kotlin Android Project (v1.3.2 Complete)
         run: |
           mkdir -p app/src/main/java/com/netpulse/speedmeter
           mkdir -p app/src/main/res/values
@@ -76,11 +76,11 @@ jobs:
               compileSdk = 35
 
               defaultConfig {
-                  applicationId = "com.netpulse.speedmeter"
+                  applicationId = "io.github.goodklkl.netpulse"
                   minSdk = 24
                   targetSdk = 35
-                  versionCode = 5
-                  versionName = "1.3.1"
+                  versionCode = 6
+                  versionName = "1.3.2"
               }
 
               signingConfigs {
@@ -2926,24 +2926,24 @@ jobs:
 
       - name: Rename Release APK
         run: |
-          cp app/build/outputs/apk/release/app-release.apk NetPulse-SpeedMeter-v1.3.1.apk
+          cp app/build/outputs/apk/release/app-release.apk NetPulse-SpeedMeter-v1.3.2.apk
           cp app/build/outputs/apk/release/app-release.apk NetPulse-SpeedMeter.apk
 
       - name: Upload Signed APK & Keystore Backup Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: NetPulse-Native-Uptodown-v1.3.1
+          name: NetPulse-Native-v1.3.2
           path: |
-            NetPulse-SpeedMeter-v1.3.1.apk
+            NetPulse-SpeedMeter-v1.3.2.apk
             app/netpulse-native-release.jks
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.3.1
-          name: NetPulse SpeedMeter v1.3.1 (Complete Native - Theme, 8 Languages & Live Ping)
+          tag_name: v1.3.2
+          name: NetPulse SpeedMeter v1.3.2 (Unique Package ID - No Store Conflict)
           files: |
-            NetPulse-SpeedMeter-v1.3.1.apk
+            NetPulse-SpeedMeter-v1.3.2.apk
             NetPulse-SpeedMeter.apk
           body: |
             100% Pure Native Kotlin Android APK (Zero WebView, Target SDK 35) with:
